@@ -49,10 +49,8 @@ function checkAch() {
 let toastT;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2600); }
 
-/* ---------- boot, accounts, create profile ---------- */
+/* ---------- boot, create profile ---------- */
 let AV = null;   // avatar being edited: { av, root }
-let tickTimer = 0;
-let authMode = 'login';
 const withTimeout = (p, ms, fallback) => Promise.race([p, new Promise(r => setTimeout(() => r(fallback), ms))]);
 function bootError(msg) { const m = $('#bootmsg'); if (m && !$('#boot').hidden) m.textContent = msg; }
 window.addEventListener('error', e => bootError('Error: ' + e.message));
@@ -62,90 +60,74 @@ async function boot() {
   try {
     if (typeof DB === 'undefined') throw new Error('The database file did not load. Check the script lines at the bottom of index.html.');
     const ready = await withTimeout(DB.init().then(() => true), 12000, false);
-    if (!ready) { DB.online = false; DB.serverOk = false; DB.why = 'The game server did not answer in time, so you are playing offline on this device.'; }
+    if (!ready) { DB.online = false; DB.why = 'The game server did not answer in time, so you are playing offline on this device.'; }
+    if (DB.needsAuth) { showAuth(); return; }
+    let saved = await withTimeout(DB.loadSave(), 8000, undefined);
+    if (saved === undefined) {            // never create a new profile over a save we could not read
+      DB.online = false; DB.why = 'Could not load your online save in time. Playing offline so nothing is overwritten.';
+      saved = await DB.loadSave();
+    }
     ONLINE = DB.online;
-    if (DB.serverOk && !DB.uid) { showAuth(); return; }   // signed out: ask who is playing
-    await loadAndStart();
+    if (saved) { S = migrate(saved); startGame(); } else showCreate();
   } catch (e) { console.error(e); bootError('Could not start: ' + e.message); }
 }
-async function loadAndStart() {
-  let saved = await withTimeout(DB.loadSave(), 8000, undefined);
-  if (saved === undefined) {            // never create a new profile over a save we could not read
-    DB.online = false; DB.why = 'Could not load your online save in time. Playing offline so nothing is overwritten.';
-    saved = await DB.loadSave();
-  }
-  ONLINE = DB.online;
-  if (saved) { S = migrate(saved); startGame(); } else showCreate();
-}
-
-function showAuth(note) {
-  $('#boot').hidden = true; $('#create').hidden = true; $('#game').hidden = true; $('#auth').hidden = false;
-  $('#authfish').innerHTML = fishSVG('#ff8a3d');
-  setAuthMode(authMode);
-  $('#autherr').textContent = '';
-  $('#authNote').textContent = note || 'A guest save stays on this browser. Add an email and password to play on any device.';
-  $('#authGo').disabled = false;
-  $('#aemail').value = ''; $('#apass').value = ''; $('#apass2').value = '';
-  setTimeout(() => { try { $('#aemail').focus(); } catch (e) { /* no focus */ } }, 50);
+/* ---------- log in, sign up, guest, log out ---------- */
+let authMode = 'login';
+function showAuth() {
+  $('#boot').hidden = true; $('#auth').hidden = false; $('#authfish').innerHTML = fishSVG('#ff8a3d'); setAuthMode('login');
 }
 function setAuthMode(m) {
-  authMode = m === 'signup' ? 'signup' : 'login';
-  const signup = authMode === 'signup';
-  document.querySelectorAll('#authTabs button').forEach(b => b.classList.toggle('on', b.dataset.id === authMode));
-  $('#aconfirmWrap').hidden = !signup;
-  $('#authGo').textContent = signup ? 'Create account' : 'Log in';
-  $('#apass').setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
-  $('#forgotBtn').hidden = signup;
-  $('#authSub').textContent = signup ? 'Make an account and keep your fish on every device.' : 'Log in to pick up where you left off.';
-  $('#autherr').textContent = '';
+  authMode = m; const login = m === 'login';
+  document.querySelectorAll('#authTabs button').forEach(b => b.classList.toggle('on', b.dataset.id === m));
+  $('#asubmit').textContent = login ? 'Log in' : 'Create account';
+  $('#apass').autocomplete = login ? 'current-password' : 'new-password';
+  $('#aforgot').hidden = !login; $('#autherr').textContent = '';
+}
+async function runAuth(fn, errEl) {
+  const btns = document.querySelectorAll('#auth button, #modal button'); btns.forEach(b => { b.disabled = true; });
+  try { return await fn(); }
+  catch (e) { errEl.textContent = DB.authError(e); return null; }
+  finally { btns.forEach(b => { b.disabled = false; }); }
 }
 $('#authForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const email = $('#aemail').value.trim(), pass = $('#apass').value, pass2 = $('#apass2').value;
-  const err = $('#autherr'), go = $('#authGo');
-  err.textContent = '';
-  if (!email) { err.textContent = 'Enter your email address.'; return; }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = 'Enter a valid email address.'; return; }
-  if (pass.length < 6) { err.textContent = 'Password must be at least 6 characters.'; return; }
-  if (authMode === 'signup' && pass !== pass2) { err.textContent = 'The passwords do not match.'; return; }
-  go.disabled = true; go.textContent = authMode === 'signup' ? 'Creating...' : 'Logging in...';
-  try {
-    if (authMode === 'signup') await DB.signUp(email, pass); else await DB.signIn(email, pass);
-    ONLINE = DB.online;
-    await loadAndStart();
-  } catch (ex) {
-    err.textContent = DB.authError(ex);
-    go.disabled = false; go.textContent = authMode === 'signup' ? 'Create account' : 'Log in';
-  }
+  const email = $('#aemail').value.trim(), pw = $('#apass').value;
+  const r = await runAuth(() => (authMode === 'login' ? DB.logIn(email, pw) : DB.signUp(email, pw)), $('#autherr'));
+  if (r !== null) location.reload();
 });
-async function playAsGuest() {
-  const go = $('#authGo');
-  $('#autherr').textContent = ''; go.disabled = true;
-  try {
-    await DB.signInGuest();
-    ONLINE = DB.online;
-    await loadAndStart();
-  } catch (ex) {
-    $('#autherr').textContent = DB.authError(ex);
-    go.disabled = false;
+function accountHTML() {
+  const mode = !ONLINE ? 'offline' : DB.acct.mode;
+  if (mode === 'offline') return '<div class="acct"><p>Playing offline on this device.</p><p class="muted">' + esc(DB.why || '') + '</p></div>';
+  if (mode === 'claude') return '<div class="acct"><p class="muted">You are signed in through Claude. Your account is managed there.</p></div>';
+  if (mode === 'guest') return '<div class="acct"><p><b>Guest account</b></p><p class="muted">Create an account to keep your profile if you clear your browser or play on another device.</p><div class="acts2"><button class="btn primary" type="button" data-act="acct-save">Save my account</button><button class="btn" type="button" data-act="acct-logout">Log out</button></div></div>';
+  return '<div class="acct"><p>Signed in as <b>' + esc(DB.acct.email) + '</b></p><div class="acts2"><button class="btn" type="button" data-act="acct-logout">Log out</button></div></div>';
+}
+function openSaveAccount() {
+  openModal('Save your account',
+    '<p class="muted">Add an email and password. You keep your profile, fish and coins.</p>' +
+    '<div><label for="semail">Email</label><input type="email" id="semail" autocomplete="email"></div>' +
+    '<div><label for="spass">Password</label><input type="password" id="spass" autocomplete="new-password" minlength="6"></div>' +
+    '<div class="err" id="serr" role="alert"></div><button class="btn primary big" type="button" data-act="acct-save-go">Create account</button>' +
+    '<button class="btn" type="button" data-act="acct-google">Or link a Google account</button>');
+}
+async function finishLink(r) { if (r === null) return; closeModal(); toast('Account saved. You can log in on any device.'); renderAll(); }
+function openLogout() {
+  if (DB.acct.mode === 'guest') {
+    openModal('Log out as a guest?', '<p>A guest profile is lost when you log out, including your fish and coins. Save your account first to keep it.</p>' +
+      '<button class="btn primary big" type="button" data-act="acct-save">Save my account</button><button class="btn danger" type="button" data-act="acct-logout-go">Log out anyway</button>');
+  } else {
+    openModal('Log out?', '<p>Your progress is saved to your account. Log in again any time.</p><button class="btn primary big" type="button" data-act="acct-logout-go">Log out</button>');
   }
 }
-async function forgotPassword() {
-  const email = $('#aemail').value.trim(), err = $('#autherr');
-  err.textContent = '';
-  if (!email) { err.textContent = 'Type your email above, then tap Forgot password.'; return; }
-  try {
-    await DB.resetPassword(email);
-    $('#authNote').textContent = 'Password reset email sent to ' + email + '. Check your inbox (and spam).';
-  } catch (ex) { err.textContent = DB.authError(ex); }
+async function doLogout() {
+  try { await withTimeout(DB.saveNow(S), 5000); await DB.logOut(); } catch (e) { toast('Could not log out. Try again.'); return; }
+  location.reload();
 }
 
 function showCreate() {
-  $('#boot').hidden = true; $('#auth').hidden = true; $('#create').hidden = false; $('#game').hidden = true;
+  $('#boot').hidden = true; $('#create').hidden = false;
   $('#createfish').innerHTML = fishSVG('#ff8a3d');
-  $('#createNote').textContent = DB.online
-    ? 'Your profile is saved to the shared game database' + (DB.email ? ' as ' + DB.email : '') + '.'
-    : (DB.why || '');
+  $('#createNote').textContent = DB.online ? 'Your profile is saved to the shared game database.' : (DB.why || '');
   AV = { av: { k: 'fish', col: SWATCH[0], acc: 'none' }, root: $('#create') };
   renderPicker();
 }
@@ -173,19 +155,12 @@ function renderPicker() {
 }
 
 function startGame() {
-  $('#boot').hidden = true; $('#create').hidden = true; $('#auth').hidden = true; $('#game').hidden = false;
+  $('#boot').hidden = true; $('#create').hidden = true; $('#game').hidden = false;
   if (!ONLINE && DB.why) { $('#notice').hidden = false; $('#notice').textContent = DB.why; }
-  else $('#notice').hidden = true;
-  updateGuestBar();
   checkAch(); persist(); DB.saveNow(S);
   renderAll(); resize();
-  if (ONLINE) { DB.unsubAll(); subscribe(); syncPub(); }
-  clearInterval(tickTimer); tickTimer = setInterval(tick1s, 1000);
-}
-function updateGuestBar() {
-  const el = $('#guestbar');
-  el.hidden = !(ONLINE && DB.isGuest);
-  if (!el.hidden) el.innerHTML = 'Guest account &mdash; <button type="button" class="link" data-act="guest-upgrade">create an account</button> so your fish are never lost.';
+  if (ONLINE) { subscribe(); syncPub(); }
+  setInterval(tick1s, 1000);
 }
 
 /* ---------- live data ---------- */
@@ -222,7 +197,6 @@ async function drainMail() {
     while (mailQ) {
       const list = mailQ; mailQ = null;
       for (const m of list) {
-        if (!S) { mailQ = null; break; }               // logged out mid-drain
         if (!S.seenMail.includes(m.id)) {
           applyMail(m);
           S.seenMail.push(m.id); if (S.seenMail.length > 150) S.seenMail.shift();
@@ -527,20 +501,17 @@ function profileHTML(p, isMe, uid) {
     '<div class="lvl">Angler level <b>' + L.lvl + '</b></div><div class="cap lvlbar" role="img" aria-label="Level progress"><i style="width:' + L.pct + '%"></i></div>' +
     '<div class="xp">Angler points: ' + L.xp.toLocaleString() + ' / ' + L.hi.toLocaleString() + '</div>' +
     (p.bio ? '<p class="bio">' + esc(p.bio) + '</p>' : (isMe ? '<p class="muted">Add a bio with Edit profile.</p>' : '')) + '</div>' +
-    (isMe ? '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-      '<button class="btn primary sm" type="button" data-act="edit-profile">Edit profile</button>' +
-      (ONLINE && !DB.isGuest ? '<button class="btn sm" type="button" data-act="logout">Log out</button>' : '') +
-      '</div>' : '') + '</div>';
+    (isMe ? '<button class="btn primary sm" type="button" data-act="edit-profile">Edit profile</button>' : '') + '</div>';
   const left = [panel('Game Records', recordsHTML(p))];
   if (isMe && ONLINE) left.push(panel('Last Visitors', visitorsHTML()));
   if (ONLINE) left.push(panel('Posts', postsHTML(uid)));
+  if (isMe) left.push(panel('Account', accountHTML()));
   const right = [
     panel('Display Case', caseHTML(p, isMe), isMe ? '<button class="btn sm" type="button" data-act="show-edit">Edit</button>' : ''),
     panel('Achievements', da.length ? '<div class="achs">' + da.map(id => achRow(id, true)).join('') + '</div>' : '<p class="muted">' + (isMe ? 'Choose up to 5 earned achievements to display.' : 'No achievements on display.') + '</p>',
       isMe ? '<button class="btn sm" type="button" data-act="ach-edit">Choose</button>' : '<span class="muted">' + (p.ach || []).length + ' / ' + ACHS.length + '</span>')
   ];
   if (isMe) {
-    right.unshift(panel('Account', accountHTML()));
     right.push(panel('All achievements', '<div class="achs">' + ACHS.map(a => achRow(a.id, !!S.ach[a.id])).join('') + '</div>', '<span class="muted">' + Object.keys(S.ach).length + ' / ' + ACHS.length + '</span>'));
     right.push(panel('Collection', collectionHTML(true)));
   }
@@ -560,108 +531,6 @@ function collectionHTML() {
   return h;
 }
 function renderMe() { $('#meView').innerHTML = profileHTML(myPublic(), true, DB.uid); }
-
-/* ---------- account: email, password, log out ---------- */
-function accountHTML() {
-  if (!ONLINE) return '<p class="muted">' + esc(DB.why || 'You are playing offline on this device.') + '</p>';
-  if (DB.isGuest) {
-    return '<p class="muted">You are playing as a guest. Create an account to keep your fish on every device.</p>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn primary sm" type="button" data-act="guest-upgrade">Create an account</button>' +
-      '<button class="btn sm" type="button" data-act="logout">Log out</button></div>';
-  }
-  return '<dl class="rec"><div><dt>Signed in as</dt><dd>' + esc(DB.email || 'your account') + '</dd></div></dl>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" type="button" data-act="change-password">Change password</button>' +
-    '<button class="btn sm danger" type="button" data-act="logout">Log out</button></div>';
-}
-
-function guestUpgrade() {
-  openModal('Create an account',
-    '<p class="hint">Add an email and password and your guest fish, coins and achievements stay with you.</p>' +
-    '<div><label for="guemail">Email</label><input type="email" id="guemail" autocomplete="email" placeholder="you@example.com"></div>' +
-    '<div><label for="gupw">Password</label><input type="password" id="gupw" autocomplete="new-password" placeholder="At least 6 characters"></div>' +
-    '<div><label for="gupw2">Confirm password</label><input type="password" id="gupw2" autocomplete="new-password" placeholder="Repeat your password"></div>' +
-    '<div class="err" id="guerr" role="alert"></div>' +
-    '<button class="btn primary big" type="button" data-act="guest-upgrade-go">Create account</button>');
-}
-async function doGuestUpgrade() {
-  const email = $('#guemail').value.trim(), p1 = $('#gupw').value, p2 = $('#gupw2').value, err = $('#guerr');
-  err.textContent = '';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = 'Enter a valid email address.'; return; }
-  if (p1.length < 6) { err.textContent = 'Password must be at least 6 characters.'; return; }
-  if (p1 !== p2) { err.textContent = 'The passwords do not match.'; return; }
-  const b = $('[data-act="guest-upgrade-go"]'); if (b) b.disabled = true;
-  try {
-    await DB.signUp(email, p1);          // links the guest account, keeping the same uid
-    closeModal(); updateGuestBar(); renderAll();
-    toast('Account created. Your progress is safe.');
-  } catch (e) {
-    err.textContent = DB.authError(e);
-    if (b) b.disabled = false;
-  }
-}
-
-function changePassword() {
-  if (DB.isGuest) { guestUpgrade(); return; }
-  openModal('Change password',
-    '<div><label for="cpold">Current password</label><input type="password" id="cpold" autocomplete="current-password"></div>' +
-    '<div><label for="cpnew">New password</label><input type="password" id="cpnew" autocomplete="new-password" placeholder="At least 6 characters"></div>' +
-    '<div><label for="cpnew2">Confirm new password</label><input type="password" id="cpnew2" autocomplete="new-password"></div>' +
-    '<div class="err" id="cperr" role="alert"></div>' +
-    '<button class="btn primary big" type="button" data-act="change-password-go">Update password</button>');
-}
-async function doChangePassword() {
-  const oldP = $('#cpold').value, p1 = $('#cpnew').value, p2 = $('#cpnew2').value, err = $('#cperr');
-  err.textContent = '';
-  if (!oldP) { err.textContent = 'Enter your current password.'; return; }
-  if (p1.length < 6) { err.textContent = 'New password must be at least 6 characters.'; return; }
-  if (p1 !== p2) { err.textContent = 'The new passwords do not match.'; return; }
-  const b = $('[data-act="change-password-go"]'); if (b) b.disabled = true;
-  try {
-    await DB.changePassword(oldP, p1);
-    closeModal(); toast('Password updated.');
-  } catch (e) {
-    const code = e && e.code;
-    err.textContent = (code === 'auth/wrong-password' || code === 'auth/invalid-credential') ? 'Current password is incorrect.' : DB.authError(e);
-    if (b) b.disabled = false;
-  }
-}
-
-function confirmLogout() {
-  if (DB.isGuest) {
-    openModal('Log out',
-      '<p class="hint">You are playing as a guest. Logging out does not delete the save, but you cannot sign back into it without an account. Create an account first to keep your fish.</p>' +
-      '<div style="display:grid;gap:8px"><button class="btn primary" type="button" data-act="guest-upgrade">Create an account</button>' +
-      '<button class="btn danger" type="button" data-act="logout-go">Log out anyway</button></div>');
-  } else {
-    openModal('Log out',
-      '<p class="hint">Your progress is saved to your account. You can log back in any time.</p>' +
-      '<div style="display:grid;gap:8px"><button class="btn primary" type="button" data-act="logout-go">Log out</button>' +
-      '<button class="btn" type="button" data-act="modal-close">Cancel</button></div>');
-  }
-}
-async function doLogout() {
-  if (S) { try { await DB.saveNow(S); } catch (e) { /* keep going */ } }
-  clearInterval(tickTimer); tickTimer = 0;
-  clearTimeout(pubTimer); pubTimer = 0;
-  try { await DB.signOut(); } catch (e) { /* still clear the screen */ }
-  resetClientState();
-  showAuth('You have been logged out.');
-}
-function resetClientState() {
-  closeModal(); closePV();
-  $('#sheet').hidden = true; $('#modal').hidden = true; $('#pv').hidden = true;
-  $('#game').hidden = true; $('#create').hidden = true;
-  $('#notice').hidden = true; $('#notice').textContent = '';
-  $('#guestbar').hidden = true; $('#guestbar').textContent = '';
-  DIRTY.clear(); if (raf) { cancelAnimationFrame(raf); raf = 0; }
-  NET.players = {}; NET.posts = []; NET.comments = []; NET.reacts = []; NET.chat = [];
-  NET.auctions = []; NET.visits = []; NET.chatInit = false; NET.seenChat = 0;
-  mailQ = null; mailBusy = false;
-  phase = 'idle'; cur = null; reel = null; castBait = null; status = ''; tab = 'fish'; socialTab = 'feed';
-  S = null; ONLINE = false;
-  clearTimeout(toastT); $('#toast').hidden = true;
-  $('#postText').value = ''; $('#chatText').value = ''; $('#psearch').value = '';
-}
 function openProfile(uid) {
   if (uid === DB.uid) { closePV(); closeModal(); showTab('me'); return; }
   if (!NET.players[uid]) { toast('That profile is not available.'); return; }
@@ -773,16 +642,19 @@ const ACT = {
   'av-col': a => { AV.av = { k: 'fish', col: a.dataset.v, acc: AV.av.acc }; renderPicker(); },
   'av-acc': a => { AV.av.acc = a.dataset.v; renderPicker(); },
   'av-catch': a => { AV.av = { k: 'catch', fid: a.dataset.v, acc: AV.av.acc }; renderPicker(); },
+  'modal-close': () => closeModal(),
   'auth-mode': a => setAuthMode(a.dataset.id),
-  forgot: () => forgotPassword(),
-  'guest-play': () => playAsGuest(),
-  'guest-upgrade': () => guestUpgrade(),
-  'guest-upgrade-go': () => doGuestUpgrade(),
-  'change-password': () => changePassword(),
-  'change-password-go': () => doChangePassword(),
-  logout: () => confirmLogout(),
-  'logout-go': () => doLogout(),
-  'modal-close': () => closeModal()
+  'auth-google': async () => { const r = await runAuth(() => DB.google(), $('#autherr')); if (r !== null) location.reload(); },
+  'auth-guest': async () => { const r = await runAuth(() => DB.guest(), $('#autherr')); if (r !== null) location.reload(); },
+  'auth-forgot': async () => {
+    const email = $('#aemail').value.trim(); if (!email) { $('#autherr').textContent = 'Type your email above first.'; return; }
+    const r = await runAuth(() => DB.resetPassword(email), $('#autherr')); if (r !== null) $('#autherr').textContent = 'If that email has an account, a reset link is on its way.';
+  },
+  'acct-save': () => openSaveAccount(),
+  'acct-save-go': async () => { const r = await runAuth(() => DB.signUp($('#semail').value.trim(), $('#spass').value), $('#serr')); finishLink(r); },
+  'acct-google': async () => { const r = await runAuth(() => DB.google(), $('#serr')); finishLink(r); },
+  'acct-logout': () => openLogout(),
+  'acct-logout-go': () => doLogout()
 };
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-act]');
