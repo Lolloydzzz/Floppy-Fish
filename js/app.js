@@ -5,7 +5,9 @@ const $ = s => document.querySelector(s);
 let S = null;               // this player's save (private)
 let ONLINE = false;         // true when the shared database is usable
 let tab = 'fish', socialTab = 'feed', psort = 'species';
-const NET = { players: {}, posts: [], comments: [], reacts: [], chat: [], auctions: [], visits: [], chatInit: false, seenChat: 0 };
+const NET = { players: {}, posts: [], comments: [], reacts: [], chat: [], auctions: [], visits: [], chatInit: false, seenChat: 0, admins: {}, bans: [], announcements: [], myBan: null };
+const isAdmin = () => !!(DB.uid && NET.admins[DB.uid]);
+const muted = () => { if (NET.myBan) { toast('An admin has muted your account, so you cannot do that.'); return true; } return false; };
 
 const curLoc = () => LOCS.filter(l => l.id === S.loc)[0];
 const curRod = () => RODS[S.rod];
@@ -13,7 +15,7 @@ const curBoat = () => BOATS[S.boat];
 const nameOf = uid => (NET.players[uid] && NET.players[uid].name) || 'Angler';
 const avOf = uid => (NET.players[uid] && NET.players[uid].av) || { k: 'fish', col: '#8fb8c9', acc: 'none' };
 const ava = (av, cls) => '<div class="avc ' + (cls || '') + '">' + avatarSVG(av) + '</div>';
-const whoBtn = uid => '<button type="button" class="link" data-act="profile" data-id="' + esc(uid) + '">' + esc(nameOf(uid)) + (uid === DB.uid ? ' (you)' : '') + '</button>';
+const whoBtn = uid => '<button type="button" class="link" data-act="profile" data-id="' + esc(uid) + '">' + esc(nameOf(uid)) + (uid === DB.uid ? ' (you)' : '') + '</button>' + (NET.admins[uid] ? '<span class="pill adm">Admin</span>' : '');
 
 /* ---------- save shape ---------- */
 function newSave(name, av) {
@@ -102,6 +104,11 @@ function accountHTML() {
   if (mode === 'guest') return '<div class="acct"><p><b>Guest account</b></p><p class="muted">Create an account to keep your profile if you clear your browser or play on another device.</p><div class="acts2"><button class="btn primary" type="button" data-act="acct-save">Save my account</button><button class="btn" type="button" data-act="acct-logout">Log out</button></div></div>';
   return '<div class="acct"><p>Signed in as <b>' + esc(DB.acct.email) + '</b></p><div class="acts2"><button class="btn" type="button" data-act="acct-logout">Log out</button></div></div>';
 }
+function accountExtras() {
+  if (!ONLINE || !DB.uid) return '';
+  return '<div class="acct" style="margin-top:10px"><p class="muted" style="margin-bottom:0">Your user ID</p><code class="uid">' + esc(DB.uid) + '</code><div class="acts2"><button class="btn sm" type="button" data-act="copy-uid">Copy ID</button>' +
+    (isAdmin() ? '<button class="btn primary sm" type="button" data-act="admin-open">Open admin tools</button>' : '') + '</div></div>';
+}
 function openSaveAccount() {
   openModal('Save your account',
     '<p class="muted">Add an email and password. You keep your profile, fish and coins.</p>' +
@@ -168,7 +175,7 @@ const DIRTY = new Set(); let raf = 0;
 function dirty(k) { DIRTY.add(k); if (!raf) raf = requestAnimationFrame(flush); }
 function flush() {
   raf = 0; const d = new Set(DIRTY); DIRTY.clear();
-  if (d.has('players')) ['feed', 'chat', 'market', 'people', 'me', 'pv', 'comments'].forEach(k => d.add(k));
+  if (d.has('players')) ['feed', 'chat', 'market', 'people', 'me', 'pv', 'comments', 'admin'].forEach(k => d.add(k));
   if (d.has('feed') && tab === 'social' && socialTab === 'feed') renderFeed();
   if (d.has('chat')) renderChat();
   if (d.has('people') && tab === 'social' && socialTab === 'people') renderPeople();
@@ -176,6 +183,7 @@ function flush() {
   if (d.has('me') && tab === 'me') renderMe();
   if (d.has('pv') && PV) renderPV();
   if (d.has('comments') && CM) renderComments();
+  if (d.has('admin') && ADM) renderAdmin();
 }
 function subscribe() {
   DB.subPlayers(l => { NET.players = {}; l.forEach(p => { NET.players[p.id] = p; }); dirty('players'); });
@@ -186,6 +194,28 @@ function subscribe() {
   DB.subAuctions(l => { NET.auctions = l; sweep(); dirty('market'); });
   DB.subMail(processMail);
   DB.subVisits(l => { NET.visits = l; dirty('me'); });
+  DB.subAdmins(l => {
+    NET.admins = {}; l.forEach(a => { NET.admins[a.id] = 1; });
+    if (isAdmin() && !bansSub) bansSub = DB.subBans(b => { NET.bans = b; dirty('admin'); });
+    dirty('players');
+  });
+  DB.subMyBan(b => { NET.myBan = b; renderBan(); dirty('me'); });
+  DB.subAnnouncements(l => { NET.announcements = l; renderAnnounce(); dirty('admin'); });
+}
+let bansSub = null;
+/* banner for the newest announcement, and the notice shown to a muted player */
+function renderAnnounce() {
+  const el = $('#announce'), a = NET.announcements[0];
+  let seen = ''; try { seen = localStorage.getItem('ff2.ann') || ''; } catch (e) { /* storage blocked */ }
+  if (!a || a.id === seen) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = '<div><b>Announcement</b> ' + esc(a.text) + '</div><button type="button" data-act="ann-dismiss" data-id="' + esc(a.id) + '">Dismiss</button>';
+}
+function renderBan() {
+  const n = $('#notice');
+  if (NET.myBan) { n.hidden = false; n.textContent = 'An admin has muted your account' + (NET.myBan.reason ? ': ' + NET.myBan.reason : '') + '. You can still fish, but you cannot post, chat, comment or list auctions.'; }
+  else if (!ONLINE && DB.why) { n.hidden = false; n.textContent = DB.why; }
+  else n.hidden = true;
 }
 
 /* mail: coins and fish other players sent to me (auction sales, refunds, won fish) */
@@ -212,6 +242,7 @@ function applyMail(m) {
   if (m.type === 'coins') {
     S.coins += m.amt;
     if (m.why === 'sale') { S.st.sold++; S.st.earned += m.amt; toast('Your fish sold at auction for ' + m.amt.toLocaleString() + ' coins.'); }
+    else if (m.why === 'gift') toast('An admin sent you ' + m.amt.toLocaleString() + ' coins.');
     else toast('You were outbid. ' + m.amt.toLocaleString() + ' coins refunded.');
   } else if (m.type === 'fish' && m.fish && FISH[m.fish.fid]) {
     S.bag.push({ fid: m.fish.fid, size: m.fish.size, value: m.fish.value });
@@ -403,7 +434,7 @@ function renderFeed() {
   el.innerHTML = NET.posts.length ? NET.posts.map(p => {
     const m = rx[p.id] || { h: 0, d: 0, mine: 0 };
     return '<article class="post"><div class="ph">' + ava(avOf(p.uid), 'sm') + '<div class="grow"><b>' + whoBtn(p.uid) + '</b><time>' + timeAgo(p.t) + '</time></div>' +
-      (p.uid === DB.uid ? '<button class="btn sm" type="button" data-act="post-del" data-id="' + esc(p.id) + '">Delete</button>' : '') + '</div>' +
+      (p.uid === DB.uid || isAdmin() ? '<button class="btn sm" type="button" data-act="post-del" data-id="' + esc(p.id) + '">Delete</button>' : '') + '</div>' +
       '<div class="txt">' + esc(p.text) + '</div><div class="react">' +
       '<button class="btn' + (m.mine === 1 ? ' on' : '') + '" type="button" data-act="react" data-id="' + esc(p.id) + '" data-v="1" aria-pressed="' + (m.mine === 1) + '">&#9829; Heart ' + m.h + '</button>' +
       '<button class="btn' + (m.mine === -1 ? ' on' : '') + '" type="button" data-act="react" data-id="' + esc(p.id) + '" data-v="-1" aria-pressed="' + (m.mine === -1) + '">&#9662; Dislike ' + m.d + '</button>' +
@@ -416,8 +447,8 @@ function renderChat(forceScroll) {
   if (visible) {
     const box = $('#chatList'), near = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
     box.innerHTML = NET.chat.length ? NET.chat.slice().reverse().map(m => m.sys
-      ? '<div class="msg sys">' + esc(nameOf(m.uid)) + ' ' + esc(m.text) + '</div>'
-      : '<div class="msg' + (m.uid === DB.uid ? ' me' : '') + '">' + ava(avOf(m.uid), 'sm') + '<div class="b"><div class="n">' + whoBtn(m.uid) + '<time>' + timeAgo(m.t) + '</time></div><div class="t">' + esc(m.text) + '</div></div></div>'
+      ? '<div class="msg sys">' + esc(nameOf(m.uid)) + ' ' + esc(m.text) + (isAdmin() ? '<button type="button" class="link xdel" data-act="chat-del" data-id="' + esc(m.id) + '">delete</button>' : '') + '</div>'
+      : '<div class="msg' + (m.uid === DB.uid ? ' me' : '') + '">' + ava(avOf(m.uid), 'sm') + '<div class="b"><div class="n">' + whoBtn(m.uid) + '<time>' + timeAgo(m.t) + '</time>' + (isAdmin() && m.uid !== DB.uid ? '<button type="button" class="link xdel" data-act="chat-del" data-id="' + esc(m.id) + '">delete</button>' : '') + '</div><div class="t">' + esc(m.text) + '</div></div></div>'
     ).join('') : '<div class="muted">No messages yet. Say hello.</div>';
     if (near || forceScroll) box.scrollTop = box.scrollHeight;
     if (latest) NET.seenChat = latest.t;
@@ -432,7 +463,7 @@ function renderPeople() {
   document.querySelectorAll('#psort button').forEach(b => b.classList.toggle('on', b.dataset.id === psort));
   $('#peopleList').innerHTML = L.length ? L.map((p, i) => {
     const st = p.stats || {};
-    return '<div class="prow2"><div class="rank">' + (i + 1) + '</div>' + ava(p.av, '') + '<div class="info"><b>' + esc(p.name) + (p.id === DB.uid ? ' (you)' : '') + '</b><span>' + (st.species || 0) + '/' + TOTAL + ' species · ' + (st.caught || 0).toLocaleString() + ' caught · ' + (st.earned || 0).toLocaleString() + ' coins</span></div>' +
+    return '<div class="prow2"><div class="rank">' + (i + 1) + '</div>' + ava(p.av, '') + '<div class="info"><b>' + esc(p.name) + (p.id === DB.uid ? ' (you)' : '') + (NET.admins[p.id] ? ' <span class="pill adm">Admin</span>' : '') + '</b><span>' + (st.species || 0) + '/' + TOTAL + ' species · ' + (st.caught || 0).toLocaleString() + ' caught · ' + (st.earned || 0).toLocaleString() + ' coins</span></div>' +
       '<button class="btn sm" type="button" data-act="profile" data-id="' + esc(p.id) + '">View</button></div>';
   }).join('') : '<div class="card muted">No players found.</div>';
 }
@@ -440,7 +471,7 @@ const lastSend = {};
 const slow = kind => { const n = Date.now(); if (n - (lastSend[kind] || 0) < 1500) { toast('Slow down a little.'); return true; } lastSend[kind] = n; return false; };
 $('#chatForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const t = $('#chatText').value.trim(); if (!t || slow('chat')) return;
+  const t = $('#chatText').value.trim(); if (!t || muted() || slow('chat')) return;
   $('#chatText').value = '';
   try { await DB.sendChat(t, false); S.st.chats++; checkAch(); persist(); } catch (er) { toast('Message not sent.'); $('#chatText').value = t; }
 });
@@ -460,7 +491,7 @@ function renderComments() {
   const el = $('#cmlist'); if (!el || !CM) return;
   const l = NET.comments.filter(c => c.post === CM).sort((a, b) => a.t - b.t);
   el.innerHTML = l.length ? l.map(c => '<div class="cm">' + ava(avOf(c.uid), 'sm') + '<div><div class="n">' + whoBtn(c.uid) + ' · ' + timeAgo(c.t) + '</div><div class="t">' + esc(c.text) + '</div></div>' +
-    (c.uid === DB.uid ? '<button class="btn sm" type="button" data-act="cm-del" data-id="' + esc(c.id) + '">Delete</button>' : '<span></span>') + '</div>').join('') : '<div class="muted">No comments yet.</div>';
+    (c.uid === DB.uid || isAdmin() ? '<button class="btn sm" type="button" data-act="cm-del" data-id="' + esc(c.id) + '">Delete</button>' : '<span></span>') + '</div>').join('') : '<div class="muted">No comments yet.</div>';
 }
 
 /* ---------- profiles ---------- */
@@ -497,7 +528,7 @@ function visitorsHTML() {
 function profileHTML(p, isMe, uid) {
   const L = anglerLevel(p.stats);
   const da = (p.dispAch || []).filter(id => ACH[id]);
-  let h = '<div class="phero"><div class="avc xxl">' + avatarSVG(p.av) + '</div><div class="grow"><h2>' + esc(p.name) + '</h2>' +
+  let h = '<div class="phero"><div class="avc xxl">' + avatarSVG(p.av) + '</div><div class="grow"><h2>' + esc(p.name) + (uid && NET.admins[uid] ? ' <span class="pill adm">Admin</span>' : '') + '</h2>' +
     '<div class="lvl">Angler level <b>' + L.lvl + '</b></div><div class="cap lvlbar" role="img" aria-label="Level progress"><i style="width:' + L.pct + '%"></i></div>' +
     '<div class="xp">Angler points: ' + L.xp.toLocaleString() + ' / ' + L.hi.toLocaleString() + '</div>' +
     (p.bio ? '<p class="bio">' + esc(p.bio) + '</p>' : (isMe ? '<p class="muted">Add a bio with Edit profile.</p>' : '')) + '</div>' +
@@ -505,7 +536,7 @@ function profileHTML(p, isMe, uid) {
   const left = [panel('Game Records', recordsHTML(p))];
   if (isMe && ONLINE) left.push(panel('Last Visitors', visitorsHTML()));
   if (ONLINE) left.push(panel('Posts', postsHTML(uid)));
-  if (isMe) left.push(panel('Account', accountHTML()));
+  if (isMe) left.push(panel('Account', accountHTML() + accountExtras()));
   const right = [
     panel('Display Case', caseHTML(p, isMe), isMe ? '<button class="btn sm" type="button" data-act="show-edit">Edit</button>' : ''),
     panel('Achievements', da.length ? '<div class="achs">' + da.map(id => achRow(id, true)).join('') + '</div>' : '<p class="muted">' + (isMe ? 'Choose up to 5 earned achievements to display.' : 'No achievements on display.') + '</p>',
@@ -574,9 +605,36 @@ function achEdit() {
     '</div><button class="btn primary big" type="button" data-act="save-ach">Save</button>');
 }
 
+/* ---------- admin tools (only shown to admins; the database rules enforce it) ---------- */
+let ADM = false;
+function openAdmin() {
+  if (!isAdmin()) return;
+  ADM = true;
+  const players = Object.keys(NET.players).map(id => NET.players[id]).filter(p => p.id !== DB.uid).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  const opts = players.map(p => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('') || '<option value="">No other players yet</option>';
+  openModal('Admin tools',
+    '<section class="panel"><div class="ph2"><h3>Announcement</h3></div><label for="antext" class="sr">Announcement</label><textarea id="antext" maxlength="300" rows="2" placeholder="Tell every player something"></textarea>' +
+    '<button class="btn primary" type="button" data-act="ann-post" style="margin-top:8px">Post announcement</button><div id="annList" class="stack" style="margin-top:10px"></div></section>' +
+    '<section class="panel"><div class="ph2"><h3>Gift coins</h3></div><label for="gplayer">Player</label><select id="gplayer">' + opts + '</select>' +
+    '<label for="gamt" style="margin-top:8px">Coins</label><input type="number" id="gamt" min="1" max="1000000" value="100"><button class="btn primary" type="button" data-act="adm-gift" style="margin-top:8px">Send coins</button></section>' +
+    '<section class="panel"><div class="ph2"><h3>Mute a player</h3></div><p class="muted" style="font-size:13px">A muted player can still fish, but cannot post, chat, comment, react or list auctions.</p>' +
+    '<label for="bplayer">Player</label><select id="bplayer">' + opts + '</select><label for="breason" style="margin-top:8px">Reason (optional)</label><input type="text" id="breason" maxlength="100">' +
+    '<button class="btn danger" type="button" data-act="adm-ban" style="margin-top:8px">Mute player</button><div id="banList" class="stack" style="margin-top:10px"></div></section>' +
+    '<section class="panel"><div class="ph2"><h3>Overview</h3></div><div id="admStats" class="rec"></div></section>');
+  renderAdmin();
+}
+function renderAdmin() {
+  if (!$('#annList')) return;
+  $('#annList').innerHTML = NET.announcements.length ? NET.announcements.map(a => '<div class="admrow"><div class="t">' + esc(a.text) + '<div class="muted" style="font-size:12px">' + timeAgo(a.t) + '</div></div><button class="btn sm" type="button" data-act="ann-del" data-id="' + esc(a.id) + '">Delete</button></div>').join('') : '<p class="muted">No announcements.</p>';
+  $('#banList').innerHTML = NET.bans.length ? '<div class="muted" style="font-size:13px">Muted players</div>' + NET.bans.map(b => '<div class="admrow"><div class="t"><b>' + esc(nameOf(b.id) === 'Angler' && b.name ? b.name : nameOf(b.id)) + '</b>' + (b.reason ? '<div class="muted" style="font-size:12px">' + esc(b.reason) + '</div>' : '') + '</div><button class="btn sm" type="button" data-act="adm-unban" data-id="' + esc(b.id) + '">Unmute</button></div>').join('') : '<p class="muted">Nobody is muted.</p>';
+  const open = NET.auctions.filter(a => a.status === 'open' && a.endsAt > Date.now()).length;
+  $('#admStats').innerHTML = [['Players', Object.keys(NET.players).length], ['Admins', Object.keys(NET.admins).length], ['Muted', NET.bans.length], ['Recent posts', NET.posts.length], ['Open auctions', open]].map(r => '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>').join('');
+}
+const tryAdmin = async (fn, ok) => { try { await fn(); if (ok) toast(ok); } catch (e) { toast('Not allowed or the request failed.'); } };
+
 /* ---------- modal ---------- */
 function openModal(title, html) { $('#modalTitle').textContent = title; $('#modalBody').innerHTML = html; $('#modal').hidden = false; $('#modal .in').scrollTop = 0; }
-function closeModal() { $('#modal').hidden = true; $('#modalBody').innerHTML = ''; CM = null; AUC = null; SH = null; AC = null; if (AV && AV.root === $('#modal')) AV = null; }
+function closeModal() { ADM = false; $('#modal').hidden = true; $('#modalBody').innerHTML = ''; CM = null; AUC = null; SH = null; AC = null; if (AV && AV.root === $('#modal')) AV = null; }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 
 /* ---------- button handling ---------- */
@@ -607,17 +665,18 @@ const ACT = {
   bid: a => doBid(a.dataset.id, +a.dataset.amt),
   'auc-cancel': async a => { try { const ok = await DB.cancelAuction(a.dataset.id); toast(ok ? 'Listing cancelled.' : 'Too late to cancel.'); } catch (e) { toast('Could not cancel.'); } },
   post: async () => {
-    const t = $('#postText').value.trim(); if (!t || slow('post')) return;
+    const t = $('#postText').value.trim(); if (!t || muted() || slow('post')) return;
     try { await DB.addPost(t); $('#postText').value = ''; S.st.posts++; checkAch(); persist(); toast('Posted.'); } catch (e) { toast('Post failed. Try again.'); }
   },
   'post-del': async a => { try { await DB.delPost(a.dataset.id); } catch (e) { toast('Could not delete.'); } },
   react: async a => {
+    if (muted()) return;
     const id = a.dataset.id, v = +a.dataset.v, mine = NET.reacts.filter(r => r.post === id && r.uid === DB.uid)[0];
     try { await DB.react(id, v, mine ? mine.v : 0); } catch (e) { toast('Reaction failed.'); }
   },
   comments: a => openComments(a.dataset.id),
   'cm-send': async () => {
-    const t = $('#cmText').value.trim(); if (!t || !CM || slow('comment')) return;
+    const t = $('#cmText').value.trim(); if (!t || !CM || muted() || slow('comment')) return;
     try { await DB.addComment(CM, t); $('#cmText').value = ''; } catch (e) { toast('Comment failed.'); }
   },
   'cm-del': async a => { try { await DB.delComment(a.dataset.id); } catch (e) { toast('Could not delete.'); } },
@@ -654,7 +713,16 @@ const ACT = {
   'acct-save-go': async () => { const r = await runAuth(() => DB.signUp($('#semail').value.trim(), $('#spass').value), $('#serr')); finishLink(r); },
   'acct-google': async () => { const r = await runAuth(() => DB.google(), $('#serr')); finishLink(r); },
   'acct-logout': () => openLogout(),
-  'acct-logout-go': () => doLogout()
+  'acct-logout-go': () => doLogout(),
+  'copy-uid': () => { try { navigator.clipboard.writeText(DB.uid).then(() => toast('User ID copied.'), () => toast('Select the ID and copy it.')); } catch (e) { toast('Select the ID and copy it.'); } },
+  'admin-open': () => openAdmin(),
+  'ann-dismiss': a => { try { localStorage.setItem('ff2.ann', a.dataset.id); } catch (e) { /* storage blocked */ } renderAnnounce(); },
+  'ann-post': () => { const t = $('#antext').value.trim(); if (!t) return; tryAdmin(() => DB.postAnnouncement(t), 'Announcement posted.'); $('#antext').value = ''; },
+  'ann-del': a => tryAdmin(() => DB.delAnnouncement(a.dataset.id), 'Announcement deleted.'),
+  'adm-gift': () => { const uid = $('#gplayer').value, n = Math.floor(+$('#gamt').value); if (!uid || !(n >= 1 && n <= 1000000)) { toast('Pick a player and 1 to 1,000,000 coins.'); return; } tryAdmin(() => DB.gift(uid, n), 'Sent ' + n.toLocaleString() + ' coins to ' + nameOf(uid) + '.'); },
+  'adm-ban': () => { const uid = $('#bplayer').value; if (!uid) return; if (NET.admins[uid]) { toast('You cannot mute another admin.'); return; } tryAdmin(() => DB.ban(uid, nameOf(uid), $('#breason').value.trim()), nameOf(uid) + ' is muted.'); },
+  'adm-unban': a => tryAdmin(() => DB.unban(a.dataset.id), 'Player unmuted.'),
+  'chat-del': a => tryAdmin(() => DB.delChat(a.dataset.id))
 };
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-act]');
