@@ -334,3 +334,7 @@ nav button.on{background:rgba(255,255,255,.92);color:#2b3b9c;text-shadow:none}
 :root[data-theme="dark"] .ph2{background:linear-gradient(#c8514c,#9e302d)}
 :root[data-theme="dark"] .ph2 .btn{background:#f1f6fb;color:#7d1f1c}
 :root[data-theme="dark"] #sheet,:root[data-theme="dark"] #modal{background:rgba(0,4,12,.8)}
+
+/* see more / see less under long lists */
+.more{display:block;margin:10px auto 0;min-width:160px}
+.achs+.more,.grid+.more{margin-top:12px}
