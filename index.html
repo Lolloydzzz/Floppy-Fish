@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Floppy Fish</title>
+<script>try{var t=localStorage.getItem('ff2.theme');if(!t&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';document.documentElement.dataset.theme=t||'light'}catch(e){document.documentElement.dataset.theme='light'}</script>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -58,6 +59,7 @@
       <button class="avbtn" data-act="tab" data-id="me" aria-label="Open my profile"><div id="topav" class="avc"></div></button>
       <div class="who"><b id="pn"></b><span id="locline"></span></div>
       <div class="money" id="coins"></div>
+      <button type="button" class="themebtn" id="themeBtn" data-act="theme" aria-label="Switch between light and dark mode"></button>
     </div>
     <header class="banner">
       <svg class="bart" viewBox="0 0 900 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
