@@ -117,25 +117,231 @@ function accSVG(acc) {
   if (acc === 'bow')   return '<path d="M46 42 L37 35 L37 49 Z M46 42 L55 35 L55 49 Z" fill="#ff6fa8"/><circle cx="46" cy="42" r="3" fill="#d94a85"/>';
   return '';
 }
-/* colour is a hex string; glow is an optional aura colour; acc an accessory id */
-function fishSVG(col, glow, acc) {
-  const d = shade(col, -.28), l = shade(col, .35);
+/* ---------- fish art ----------
+   Each species is a body shape (archetype) plus colours, a pattern and sometimes extras.
+   Everything is drawn facing right in a 100 x 60 box and shaded with a gradient. */
+let _fid = 0;
+const FA = {
+  std: { tail: 'M20 30 L3 11 Q10 30 3 49 Z', body: 'M15 30 C24 11 52 7 73 14 C85 18 93 26 95 31 C93 36 85 44 73 47 C52 53 24 49 15 30 Z',
+    dorsal: 'M34 15 L38 5 L45 9 L51 3 L58 9 L66 11 L68 14 Q50 8 34 15Z', anal: 'M30 44 L25 53 L42 47 Z', pelv: 'M52 47 L47 56 L61 49Z',
+    pect: 'M64 33 Q57 43 65 46 Q71 40 64 33Z', eye: [80, 26, 5], gill: 'M71 19 Q66 30 71 42', mouth: 'M94 32 Q89 35 85 33', hl: 'M26 21 Q50 11 76 18' },
+  slim: { tail: 'M16 30 L1 13 Q7 30 1 47 Z', body: 'M10 30 C20 21 46 16 72 18 C84 19 93 25 97 30 C93 36 84 41 72 42 C46 44 20 39 10 30 Z',
+    dorsal: 'M40 19 Q46 7 58 18Z', anal: 'M32 40 L28 49 L44 42Z', pelv: 'M52 42 L48 51 L61 43Z',
+    pect: 'M66 33 Q60 41 67 43 Q71 38 66 33Z', eye: [82, 27, 4.2], gill: 'M74 20 Q70 30 74 40', mouth: 'M96 31 Q91 33 88 32', hl: 'M20 25 Q46 19 78 22' },
+  pike: { tail: 'M12 31 L0 15 Q5 31 0 47 Z', body: 'M7 31 C18 23 50 20 76 22 C88 23 96 27 99 31 C96 35 88 39 76 40 C50 42 18 39 7 31Z',
+    dorsal: 'M13 24 L19 11 L36 22 Z', anal: 'M13 38 L21 50 L36 39Z', pelv: 'M46 40 L42 49 L57 41Z',
+    pect: 'M68 34 Q62 42 69 43 Q73 38 68 34Z', eye: [85, 27, 3.8], gill: 'M77 24 Q73 31 77 38', mouth: 'M99 31 Q92 34 86 33', hl: 'M16 27 Q50 22 84 25' },
+  carp: { tail: 'M17 30 L2 9 Q9 30 2 51 Z', body: 'M13 30 C22 9 52 3 74 12 C87 17 95 25 95 31 C95 38 87 46 74 49 C52 55 22 49 13 30Z',
+    dorsal: 'M28 13 Q50 -1 73 11 L73 15 Q50 9 28 16 Z', anal: 'M30 46 L27 55 L45 49Z', pelv: 'M54 49 L50 57 L65 51Z',
+    pect: 'M64 34 Q57 45 66 47 Q72 41 64 34Z', eye: [81, 26, 4.6], gill: 'M72 18 Q66 30 72 43', mouth: 'M95 33 Q91 36 87 35', hl: 'M24 18 Q50 8 78 16' },
+  cat: { tail: 'M15 30 Q-1 12 2 30 Q-1 48 15 30Z', body: 'M11 30 C24 21 50 16 73 18 C87 19 97 24 98 31 C97 38 87 43 73 44 C50 45 24 40 11 30Z',
+    dorsal: 'M44 18 L47 8 L58 18Z', anal: 'M22 38 Q34 48 48 41Z', pelv: 'M54 43 L50 52 L63 44Z',
+    pect: 'M66 36 Q60 45 68 47 Q73 41 66 36Z', eye: [86, 25, 3.4], gill: 'M76 22 Q73 32 76 41', mouth: 'M98 32 Q93 36 88 35', hl: 'M22 26 Q50 19 82 23' },
+  disc: { tail: 'M26 30 L9 16 Q14 30 9 44Z', body: 'M24 30 C28 8 56 4 76 14 C88 20 92 26 92 30 C92 34 88 40 76 46 C56 56 28 52 24 30Z',
+    dorsal: 'M36 11 Q44 0 62 2 Q57 8 62 10Z', anal: 'M36 49 Q44 58 62 56 Q57 51 62 50Z', pelv: 'M58 51 Q56 57 63 58 Q64 54 62 50Z',
+    pect: 'M66 33 Q60 41 68 43 Q72 38 66 33Z', eye: [79, 25, 4.8], gill: 'M71 14 Q66 30 71 46', mouth: 'M91 31 Q88 33 85 32', hl: 'M34 16 Q56 6 78 18' }
+};
+
+const _SPOTS = [[34, 22], [44, 30], [54, 20], [60, 34], [70, 26], [40, 38], [50, 41], [28, 30], [66, 40], [76, 32], [58, 27], [46, 24]];
+const _BLOT = [[30, 24, 7, 4], [46, 20, 8, 4], [62, 24, 7, 4], [38, 38, 8, 4], [56, 40, 8, 4], [72, 34, 6, 4], [24, 34, 5, 3]];
+const PAT = {
+  none: () => '',
+  lat: (c, c2) => '<path d="M12 31 L96 30" stroke="' + c2 + '" stroke-width="3.4" opacity=".7" stroke-linecap="round"/>',
+  bars: (c, c2) => [30, 40, 50, 60, 70].map(x => '<path d="M' + x + ' 4 Q' + (x + 3) + ' 30 ' + x + ' 56" stroke="' + c2 + '" stroke-width="4.2" fill="none" opacity=".55"/>').join(''),
+  lionbars: (c, c2) => [28, 38, 48, 58, 68].map(x => '<path d="M' + x + ' 4 Q' + (x + 3) + ' 30 ' + x + ' 56" stroke="#f9ead3" stroke-width="3.4" fill="none" opacity=".85"/>').join(''),
+  spots: (c, c2) => _SPOTS.map(p => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="2.1" fill="' + c2 + '" opacity=".75"/>').join(''),
+  trout: (c, c2) => _SPOTS.map(p => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="2.8" fill="#8fd0ff" opacity=".8"/><circle cx="' + p[0] + '" cy="' + p[1] + '" r="1.5" fill="#e03a3a"/>').join(''),
+  bean: (c, c2) => _SPOTS.map(p => '<ellipse cx="' + p[0] + '" cy="' + p[1] + '" rx="3.2" ry="1.8" fill="' + c2 + '" opacity=".7"/>').join(''),
+  mottle: (c, c2) => _BLOT.map(b => '<ellipse cx="' + b[0] + '" cy="' + b[1] + '" rx="' + b[2] + '" ry="' + b[3] + '" fill="' + c2 + '" opacity=".4"/>').join(''),
+  blotch: (c, c2) => _BLOT.map(b => '<ellipse cx="' + b[0] + '" cy="' + (b[1] < 30 ? 28 : 33) + '" rx="4.6" ry="3.6" fill="' + c2 + '" opacity=".55"/>').join(''),
+  rainbow: () => '<path d="M10 27 L96 26" stroke="#ff7aa8" stroke-width="3.6" opacity=".85"/><path d="M10 32 L96 31" stroke="#ffd166" stroke-width="2.2" opacity=".8"/><path d="M10 36 L96 35" stroke="#6fd0e0" stroke-width="2.2" opacity=".75"/>',
+  scales: (c, c2, dd) => { let s = ''; for (let r = 0; r < 6; r++) for (let k = 0; k < 9; k++) { const x = 20 + k * 8 + (r % 2) * 4, y = 10 + r * 8; s += 'M' + x + ' ' + y + ' Q' + (x + 5) + ' ' + (y + 4) + ' ' + x + ' ' + (y + 8) + ' '; } return '<path d="' + s + '" stroke="' + dd + '" stroke-width="1" fill="none" opacity=".3"/>'; },
+  clown: () => [[66, 6], [42, 8], [21, 4]].map(b => '<path d="M' + b[0] + ' 2 L' + (b[0] + b[1]) + ' 2 L' + (b[0] + b[1] + 2) + ' 58 L' + (b[0] + 2) + ' 58Z" fill="#fff" stroke="#14202b" stroke-width="1.6"/>').join(''),
+  tang: () => '<path d="M32 24 C46 12 68 16 72 28 C62 26 52 30 48 42 C40 40 32 34 32 24Z" fill="#12234a" opacity=".92"/><path d="M34 26 C46 17 62 20 66 28" stroke="#ffd23f" stroke-width="1.2" fill="none" opacity=".8"/>',
+  angel: (c, c2) => [40, 52, 64].map(x => '<path d="M' + x + ' 6 Q' + (x + 5) + ' 30 ' + x + ' 54" stroke="' + c2 + '" stroke-width="2.6" fill="none" opacity=".65"/>').join(''),
+  swirl: (c, c2) => '<path d="M14 22 Q28 10 40 24 T66 20 T96 28" stroke="' + c2 + '" stroke-width="3.2" fill="none"/><path d="M14 32 Q28 20 40 34 T66 30 T96 38" stroke="#2a6fff" stroke-width="3" fill="none" opacity=".9"/><path d="M14 42 Q28 30 40 44 T66 40 T96 48" stroke="' + c2 + '" stroke-width="3.2" fill="none"/>',
+  pearl: (c, c2) => '<ellipse cx="38" cy="26" rx="9" ry="6" fill="#ffa7c4" opacity=".55"/><ellipse cx="62" cy="36" rx="8" ry="5" fill="#ffc2d6" opacity=".6"/><ellipse cx="52" cy="22" rx="16" ry="4" fill="#fff" opacity=".35"/><ellipse cx="30" cy="38" rx="6" ry="4" fill="#ffa7c4" opacity=".45"/>',
+  moon: () => '<path d="M46 16 A13 13 0 1 0 58 40 A10 10 0 1 1 46 16Z" fill="#f7d65a" stroke="#d9a21a" stroke-width=".8"/><circle cx="68" cy="20" r="1.5" fill="#f7d65a"/><circle cx="30" cy="22" r="1.3" fill="#f7d65a"/><circle cx="74" cy="38" r="1.3" fill="#f7d65a"/>',
+  flame: () => '<path d="M12 40 Q24 22 34 38 Q44 20 54 36 Q64 18 76 34 Q84 22 94 30" stroke="#ffd166" stroke-width="4" fill="none" opacity=".85"/><path d="M12 44 Q24 30 34 42 Q44 28 54 40 Q64 26 76 38" stroke="#fff3a3" stroke-width="2" fill="none" opacity=".8"/>',
+  coral: (c, c2) => _SPOTS.map(p => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="1.7" fill="#fff" opacity=".85"/>').join('') + '<path d="M18 30 Q50 26 90 32" stroke="' + c2 + '" stroke-width="2.2" fill="none" opacity=".5"/>',
+  siren: (c, c2) => '<path d="M20 20 Q40 4 64 12" stroke="#fff" stroke-width="1.6" fill="none" opacity=".6"/><path d="M26 38 Q46 50 70 40" stroke="#7a6bff" stroke-width="3" fill="none" opacity=".6"/>' + [44, 56, 68].map(x => '<path d="M' + x + ' 6 Q' + (x + 5) + ' 30 ' + x + ' 54" stroke="#b37aff" stroke-width="2.2" fill="none" opacity=".55"/>').join(''),
+  photo: () => [26, 34, 42, 50, 58, 66, 74].map(x => '<circle cx="' + x + '" cy="' + (40 + (x > 50 ? 1 : 0)) + '" r="3" fill="#aef9ff" opacity=".3"/><circle cx="' + x + '" cy="' + (40 + (x > 50 ? 1 : 0)) + '" r="1.3" fill="#e9ffff"/>').join('')
+};
+
+const EXTRA = {
+  ear: () => '<path d="M71 25 Q76 26 76 30 Q74 33 71 32 Z" fill="#1d3f66" opacity=".85"/>',
+  barbels: (A, c, dd) => '<g stroke="' + dd + '" stroke-width="1.1" fill="none" stroke-linecap="round"><path d="M93 33 Q99 37 97 44"/><path d="M93 31 Q100 31 100 25"/></g>',
+  catwhisk: (A, c, dd) => '<g stroke="' + dd + '" stroke-width="1.3" fill="none" stroke-linecap="round"><path d="M96 31 Q100 24 98 17"/><path d="M96 34 Q101 40 98 48"/><path d="M92 36 Q95 44 89 50"/><path d="M95 29 Q99 28 100 22"/></g>',
+  crown: () => '<path d="M56 11 L58 3 L63 9 L67 1 L71 9 L76 3 L77 14Z" fill="#ffd166" stroke="#b8860b" stroke-width=".8"/>',
+  dragon: () => '<g fill="none" stroke-linecap="round"><path d="M70 14 Q70 4 62 1" stroke="#ffd36a" stroke-width="2"/><path d="M77 16 Q82 6 75 0" stroke="#ffd36a" stroke-width="2"/><path d="M94 32 Q100 28 99 18" stroke="#7bf3c8" stroke-width="1.6"/><path d="M94 35 Q100 41 98 52" stroke="#7bf3c8" stroke-width="1.6"/></g>',
+  lion: (A, c, dd) => {
+    let s = '<g stroke="' + dd + '" stroke-width=".7" fill="#f2e0c6" fill-opacity=".9">';
+    for (let i = 0; i < 6; i++) s += '<path d="M' + (32 + i * 6) + ' 14 L' + (26 + i * 8) + ' 1 L' + (36 + i * 6) + ' 13Z" fill="' + (i % 2 ? '#f2e0c6' : '#d4573e') + '"/>';
+    for (let i = 0; i < 7; i++) s += '<path d="M64 36 L' + (12 + i * 9) + ' 55 L' + (18 + i * 9) + ' 57Z" fill="' + (i % 2 ? '#f2e0c6' : '#d4573e') + '" fill-opacity=".85"/>';
+    return s + '</g>';
+  },
+  crest: () => '<g stroke="#ff9ec4" stroke-width="2" fill="none" stroke-linecap="round"><path d="M64 12 Q62 4 66 0"/><path d="M70 12 Q70 3 76 2"/><path d="M76 16 Q82 10 86 12"/><path d="M66 8 Q70 6 71 2"/></g>',
+  ribbons: () => '<g fill="#d9c2ff" fill-opacity=".5" stroke="#b894ff" stroke-width=".7"><path d="M38 12 Q24 2 12 8 Q26 10 36 18Z"/><path d="M38 48 Q24 58 12 52 Q26 50 36 42Z"/></g><circle cx="20" cy="12" r="1.4" fill="#fff"/><circle cx="12" cy="50" r="1.2" fill="#fff"/><circle cx="90" cy="10" r="1.3" fill="#fff"/>'
+};
+
+/* one entry per species id: a = body shape, c = main colour (default: the species colour), c2 = pattern colour,
+   bl = belly colour, fc = fin colour, p = pattern, x = extra, ec = eye colour */
+const SP = {
+  pond0: { a: 'slim', p: 'lat', c2: '#2d6b55', bl: '#f2fff6' },
+  pond1: { a: 'std', p: 'bars', c2: '#2b5f96', bl: '#ff9f43', x: 'ear', fc: '#4a86bd' },
+  pond2: { a: 'carp', p: 'scales', c2: '#a8680a', bl: '#ffe08a', x: 'barbels' },
+  pond3: { a: 'cat', p: 'mottle', c2: '#4a3a2c', bl: '#d3c2a8', x: 'catwhisk' },
+  pond4: { a: 'carp', p: 'pearl', bl: '#fff1f6', x: 'barbels', fc: '#ffd0e0' },
+  pond5: { a: 'carp', p: 'moon', bl: '#f4f7ff', x: 'barbels', fc: '#dbe3ff' },
+  pond6: { a: 'carp', p: 'scales', c2: '#0b7a55', bl: '#c9ffe9', x: 'dragon', fc: '#ffd36a' },
+  river0: { a: 'slim', p: 'trout', bl: '#ffb36b', fc: '#d9833a' },
+  river1: { a: 'slim', p: 'scales', c2: '#5e7480', bl: '#ffffff', fc: '#cfdbe2' },
+  river2: { a: 'std', p: 'bars', c2: '#5a4310', bl: '#fff0a0', fc: '#e8742a' },
+  river3: { a: 'slim', p: 'mottle', c2: '#6b573a', bl: '#e5d6bf', x: 'barbels' },
+  river4: { a: 'slim', p: 'rainbow', bl: '#fff0f2', fc: '#f29bb0' },
+  river5: { custom: 'sturgeon' },
+  river6: { custom: 'hydra' },
+  lake0: { a: 'std', p: 'blotch', c2: '#2f4a25', bl: '#eef5c8' },
+  lake1: { a: 'slim', p: 'mottle', c2: '#6f6420', bl: '#fff5c4', ec: '#f0f7c0' },
+  lake2: { a: 'pike', p: 'bean', c2: '#d9f2b8', bl: '#f2fff0' },
+  lake3: { a: 'carp', p: 'scales', c2: '#6b7d89', bl: '#ffffff', fc: '#cfd8de' },
+  lake4: { a: 'pike', p: 'bars', c2: '#6e3a0b', bl: '#ffe3a8', fc: '#c9721c' },
+  lake5: { a: 'std', p: 'scales', c2: '#2d2488', bl: '#bfb5ff', x: 'crown', fc: '#4c3fb8' },
+  lake6: { a: 'pike', p: 'flame', bl: '#ffe08a', fc: '#ffb02e', tail: 'M14 31 Q6 24 9 15 Q3 21 2 10 Q-3 26 3 33 Q-1 43 7 50 Q9 42 13 46 Q17 40 14 31Z' },
+  reef0: { a: 'std', p: 'clown', bl: '#ff9d54', fc: '#ff7a1f' },
+  reef1: { a: 'disc', p: 'tang', bl: '#5aa5ff', fc: '#ffd23f' },
+  reef2: { a: 'std', p: 'lionbars', c2: '#fff', bl: '#a8392a', x: 'lion', fc: '#b24030' },
+  reef3: { a: 'disc', p: 'angel', c2: '#2d5fb0', bl: '#fff3a8', fc: '#e8c030' },
+  reef4: { a: 'std', p: 'swirl', c2: '#ff8a3d', bl: '#5be3cf', fc: '#2aa3d6', dorsal: 'M30 16 Q38 -2 50 4 Q56 -1 64 6 L68 14 Q50 8 30 16Z' },
+  reef5: { a: 'disc', p: 'coral', c2: '#c43580', bl: '#ffc1dc', x: 'crest', fc: '#ff8fbf' },
+  reef6: { a: 'disc', p: 'siren', bl: '#ffd9f4', x: 'ribbons', fc: '#d9a0ff' },
+  deep0: { a: 'slim', p: 'photo', bl: '#9ec8e0', ec: '#cdf6ff' },
+  deep1: { custom: 'viper' },
+  deep2: { custom: 'angler' },
+  deep3: { custom: 'gulper' },
+  deep4: { custom: 'oar' },
+  deep5: { custom: 'monster' },
+  deep6: { custom: 'kraken' }
+};
+
+const CUSTOM = {
+  sturgeon: (c, id) => '<defs><linearGradient id="' + id + 'g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fb4c0"/><stop offset=".5" stop-color="' + c + '"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs>' +
+    '<path d="M15 30 L2 6 Q10 24 8 33 L13 40Z" fill="#aebfca" stroke="#6f8796" stroke-width=".9"/><path d="M20 24 L26 12 L40 22Z M28 41 L24 51 L42 42Z" fill="#aebfca" stroke="#6f8796" stroke-width=".8"/>' +
+    '<path d="M12 30 C24 21 54 17 78 21 C86 23 92 27 95 30 L100 32 L95 35 C91 39 85 41 78 41 C54 44 24 41 12 30Z" fill="url(#' + id + 'g)" stroke="#6f8796" stroke-width="1.1"/>' +
+    [30, 38, 46, 54, 62, 70].map(x => '<path d="M' + x + ' 20 l3.5 -5 l3.5 5z" fill="#8aa0ae" stroke="#6f8796" stroke-width=".5"/>').join('') +
+    '<g fill="#8aa0ae" opacity=".8">' + [32, 40, 48, 56, 64, 72].map(x => '<circle cx="' + x + '" cy="31" r="1.5"/>').join('') + '</g>' +
+    '<path d="M76 22 Q72 30 76 40" stroke="#6f8796" fill="none" stroke-width="1.2"/><path d="M90 36 q1 5 -2 8 M94 36 q2 5 0 8" stroke="#6f8796" stroke-width="1" fill="none"/>' +
+    '<circle cx="84" cy="27" r="3.4" fill="#fff"/><circle cx="85" cy="27.3" r="1.8" fill="#10202b"/>',
+  hydra: (c, id) => {
+    const d = shade(c, -.35), l = shade(c, .3);
+    const neck = (p, hx, hy) => '<path d="' + p + '" stroke="' + shade(c, -.55) + '" stroke-width="9.5" fill="none" stroke-linecap="round"/><path d="' + p + '" stroke="' + c + '" stroke-width="7" fill="none" stroke-linecap="round"/><path d="' + p + '" stroke="' + l + '" stroke-width="2" fill="none" stroke-linecap="round" opacity=".55" transform="translate(0 1.6)"/>' +
+      '<ellipse cx="' + hx + '" cy="' + hy + '" rx="8" ry="5.6" fill="' + c + '" stroke="' + shade(c, -.55) + '" stroke-width="1.2"/><circle cx="' + (hx + 2) + '" cy="' + (hy - 1.6) + '" r="2.4" fill="#fff"/><circle cx="' + (hx + 2.6) + '" cy="' + (hy - 1.4) + '" r="1.2" fill="#d4003a"/><path d="M' + (hx + 5) + ' ' + (hy + 2) + ' l2 3 l1 -3" fill="#fff"/>';
+    return '<path d="M20 36 L2 28 Q8 38 2 50 Z" fill="' + d + '"/>' + '<ellipse cx="22" cy="38" rx="15" ry="11" fill="' + c + '" stroke="' + shade(c, -.55) + '" stroke-width="1.2"/><ellipse cx="22" cy="43" rx="10" ry="5" fill="' + l + '" opacity=".5"/>' +
+      neck('M24 34 C40 32 50 12 66 14', 72, 14) + neck('M26 38 C46 42 62 32 80 33', 88, 33) + neck('M24 42 C40 52 54 54 68 49', 74, 49) +
+      '<g fill="#7bffb4" opacity=".85"><circle cx="40" cy="27" r="1.3"/><circle cx="54" cy="33" r="1.3"/><circle cx="46" cy="50" r="1.3"/></g>';
+  },
+  viper: (c, id) => {
+    const d = shade(c, -.4);
+    return '<defs><linearGradient id="' + id + 'g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + shade(c, -.35) + '"/><stop offset=".55" stop-color="' + c + '"/><stop offset="1" stop-color="' + shade(c, .35) + '"/></linearGradient></defs>' +
+      '<path d="M14 30 L1 14 Q6 30 1 46Z" fill="' + d + '"/><path d="M34 22 Q28 4 46 2 M40 21 L46 11 L52 21Z" stroke="' + d + '" stroke-width="1.3" fill="' + d + '"/><circle cx="47" cy="2.5" r="2.2" fill="#aef9ff"/>' +
+      '<path d="M10 30 C22 22 44 20 66 21 C76 22 84 24 90 27 L99 25 L97 31 L99 38 L90 36 C84 40 74 42 66 41 C44 42 22 38 10 30Z" fill="url(#' + id + 'g)" stroke="' + shade(c, -.6) + '" stroke-width="1.1"/>' +
+      '<path d="M90 29 L98 27 L97 33 L90 34Z" fill="#2a0f1e"/><path d="M92 28 L94 36 L90 29Z M96 27 L97 35 L93 30Z" fill="#fff"/><path d="M92 35 L95 29 L93 35Z" fill="#fff"/>' +
+      [24, 32, 40, 48, 56, 64, 72].map(x => '<circle cx="' + x + '" cy="37" r="1.4" fill="#aef9ff"/>').join('') +
+      '<path d="M76 22 Q72 31 76 40" stroke="' + shade(c, -.6) + '" fill="none" stroke-width="1.2"/><circle cx="82" cy="26" r="4.6" fill="#ffe27a"/><circle cx="83" cy="26.3" r="2.5" fill="#10202b"/><circle cx="84" cy="25.4" r=".9" fill="#fff"/>';
+  },
+  angler: (c, id) => {
+    const d = shade(c, -.4);
+    return '<defs><linearGradient id="' + id + 'g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + shade(c, -.35) + '"/><stop offset=".6" stop-color="' + c + '"/><stop offset="1" stop-color="' + shade(c, .2) + '"/></linearGradient><radialGradient id="' + id + 'r"><stop offset="0" stop-color="#fffbb0"/><stop offset="1" stop-color="#fffbb0" stop-opacity="0"/></radialGradient></defs>' +
+      '<path d="M22 36 L4 24 Q9 38 4 52Z" fill="' + d + '"/>' +
+      '<path d="M18 36 C14 18 40 11 62 15 C80 19 90 27 90 34 C90 46 76 55 56 55 C36 55 21 50 18 36Z" fill="url(#' + id + 'g)" stroke="' + shade(c, -.6) + '" stroke-width="1.2"/>' +
+      '<g fill="' + shade(c, -.2) + '" opacity=".8"><circle cx="34" cy="28" r="2"/><circle cx="46" cy="22" r="2.4"/><circle cx="30" cy="42" r="2"/><circle cx="52" cy="46" r="2"/></g>' +
+      '<path d="M90 33 C80 29 68 33 60 44 C70 56 86 54 91 38Z" fill="#2a0f1e" stroke="' + shade(c, -.6) + '" stroke-width="1"/>' +
+      '<path d="M88 32 l-3 7 l5 -3z M82 31 l-2.5 7 l5 -3z M76 33 l-2 6 l4.5 -2.5z M88 48 l-1 -7 l-4 5z M80 51 l0 -7 l-4 5z M72 51 l1 -6 l-4 4z" fill="#f4f0e0"/>' +
+      '<path d="M62 15 Q68 -3 88 3" stroke="' + d + '" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="89" cy="5" r="10" fill="url(#' + id + 'r)"/><circle cx="89" cy="5" r="3.6" fill="#fffbb0" stroke="#f0c030" stroke-width=".8"/>' +
+      '<circle cx="72" cy="25" r="5" fill="#f0e040"/><circle cx="73" cy="25.3" r="2.6" fill="#10202b"/><circle cx="74" cy="24.4" r=".9" fill="#fff"/>' +
+      '<path d="M46 44 Q38 52 48 53 Q52 49 46 44Z" fill="' + d + '"/>';
+  },
+  gulper: (c, id) => {
+    const d = shade(c, -.45);
+    return '<defs><linearGradient id="' + id + 'g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + shade(c, -.2) + '"/><stop offset="1" stop-color="' + shade(c, .25) + '"/></linearGradient><radialGradient id="' + id + 'r"><stop offset="0" stop-color="#b8fbff"/><stop offset="1" stop-color="#b8fbff" stop-opacity="0"/></radialGradient></defs>' +
+      '<path d="M5 50 C20 54 38 46 52 32 L54 46 C38 56 20 58 5 50Z" fill="url(#' + id + 'g)" stroke="' + d + '" stroke-width="1"/>' +
+      '<circle cx="5" cy="50" r="8" fill="url(#' + id + 'r)"/><circle cx="5" cy="50" r="2.6" fill="#e9ffff"/>' +
+      '<path d="M54 34 C58 56 92 58 97 30 C84 36 68 36 54 34Z" fill="#3a1830" stroke="' + d + '" stroke-width="1.1"/>' +
+      '<path d="M50 24 C56 8 86 8 95 22 L98 30 C86 27 66 27 54 34Z" fill="url(#' + id + 'g)" stroke="' + d + '" stroke-width="1.2"/>' +
+      '<path d="M60 31 l2 -4 l2 4 M68 29 l2 -4 l2 4 M76 29 l2 -4 l2 4 M84 29 l2 -4 l2 4" fill="#e8e4d6" stroke="none"/>' +
+      '<circle cx="80" cy="17" r="3.4" fill="#fff"/><circle cx="80.8" cy="17.3" r="1.8" fill="#10202b"/>';
+  },
+  oar: (c, id) => {
+    const d = shade(c, -.4);
+    return '<defs><linearGradient id="' + id + 'g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + shade(c, -.2) + '"/><stop offset=".5" stop-color="#f2f8fc"/><stop offset="1" stop-color="' + shade(c, -.1) + '"/></linearGradient></defs>' +
+      '<g stroke="#e0364a" stroke-width="1.6" stroke-linecap="round" fill="none">' + [26, 32, 38, 44, 50, 56, 62, 68, 74, 80].map((x, i) => '<path d="M' + x + ' ' + (30 - (x > 50 ? (x - 50) * .16 : -(50 - x) * .22)) + ' q-2 -8 ' + (-3 - (i % 2)) + ' -14"/>').join('') + '</g>' +
+      '<path d="M4 44 C16 40 28 30 44 28 C60 26 72 22 90 17 L98 22 L96 30 C82 33 68 36 52 38 C36 40 20 48 4 46Z" fill="url(#' + id + 'g)" stroke="' + d + '" stroke-width="1.1"/>' +
+      '<g stroke="#b8cad6" stroke-width=".9" opacity=".7"><path d="M30 38 L34 30 M40 36 L44 29 M50 34 L54 28 M60 32 L64 26"/></g>' +
+      '<path d="M82 30 Q86 40 84 52" stroke="#e0364a" stroke-width="1.6" fill="none"/><ellipse cx="84" cy="53" rx="3.4" ry="2.6" fill="#e0364a"/>' +
+      '<path d="M88 24 q-3 3 0 8" stroke="' + d + '" stroke-width="1" fill="none"/><circle cx="91" cy="22.5" r="3.4" fill="#fff"/><circle cx="91.8" cy="22.8" r="1.8" fill="#10202b"/><path d="M97 25 q-2 1 -4 .5" stroke="' + d + '" fill="none"/>';
+  },
+  monster: (c, id) => {
+    const body = shade(c, -.72), mid = shade(c, -.55);
+    return '<defs><linearGradient id="' + id + 'g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + shade(c, -.8) + '"/><stop offset=".6" stop-color="' + mid + '"/><stop offset="1" stop-color="' + shade(c, -.35) + '"/></linearGradient><radialGradient id="' + id + 'r"><stop offset="0" stop-color="' + c + '"/><stop offset="1" stop-color="' + c + '" stop-opacity="0"/></radialGradient></defs>' +
+      '<path d="M16 30 L1 10 Q8 30 1 50Z" fill="' + body + '" stroke="' + c + '" stroke-width=".8"/>' +
+      '<path d="M26 12 L29 1 L34 10 L40 0 L45 9 L52 1 L56 11Z M30 50 L28 59 L40 52Z" fill="' + body + '" stroke="' + c + '" stroke-width=".8"/>' +
+      '<path d="M11 30 C14 10 44 4 66 12 C80 17 92 22 96 27 L99 24 L98 31 L99 38 L95 36 C90 44 80 49 66 50 C44 56 14 50 11 30Z" fill="url(#' + id + 'g)" stroke="' + c + '" stroke-width="1"/>' +
+      '<path d="M90 27 L98 25 L98 37 L90 36Z" fill="#14060f"/>' +
+      '<path d="M91 27 l1.5 5 l1.5 -5 M95 26 l1.5 5 l1.5 -5 M91 37 l1.5 -5 l1.5 5 M95 37 l1.5 -5 l1.5 5" fill="#f4f0e0" stroke="none"/>' +
+      '<g fill="' + c + '">' + [24, 34, 44, 54, 64].map((x, i) => '<circle cx="' + x + '" cy="' + (36 + (i % 2) * 4) + '" r="1.7"/>').join('') + '</g>' +
+      '<path d="M26 28 Q48 18 70 24" stroke="' + c + '" stroke-width="1.4" fill="none" opacity=".7"/>' +
+      '<path d="M74 24 Q70 32 74 44" stroke="' + c + '" stroke-width="1.2" fill="none" opacity=".7"/>' +
+      '<circle cx="80" cy="22" r="9" fill="url(#' + id + 'r)" opacity=".6"/><circle cx="80" cy="22" r="4.4" fill="' + c + '"/><circle cx="80.8" cy="22.2" r="2" fill="#06161a"/>';
+  },
+  kraken: (c, id) => {
+    const body = shade(c, -.5), d = shade(c, -.7);
+    let t = '';
+    [[40, 22, 24, 6, 16], [42, 28, 28, 18, 24], [44, 33, 30, 30, 32], [44, 38, 26, 42, 40], [42, 43, 22, 52, 48], [46, 46, 30, 58, 54]].forEach((p, i) => {
+      const path = 'M' + p[0] + ' ' + p[1] + ' C' + (p[0] - 12) + ' ' + (p[1] - 8 + (i % 2) * 16) + ' ' + (p[2] - 4) + ' ' + (p[3] + 6) + ' ' + (4 + i * 2) + ' ' + p[3];
+      t += '<path d="' + path + '" stroke="' + d + '" stroke-width="6.4" fill="none" stroke-linecap="round"/><path d="' + path + '" stroke="' + body + '" stroke-width="4.4" fill="none" stroke-linecap="round"/>';
+    });
+    return '<defs><linearGradient id="' + id + 'g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + shade(c, -.35) + '"/><stop offset="1" stop-color="' + shade(c, -.7) + '"/></linearGradient><radialGradient id="' + id + 'r"><stop offset="0" stop-color="' + c + '"/><stop offset="1" stop-color="' + c + '" stop-opacity="0"/></radialGradient></defs>' + t +
+      '<path d="M44 30 C44 8 74 2 88 14 C98 24 98 40 88 48 C74 58 44 52 44 30Z" fill="url(#' + id + 'g)" stroke="' + c + '" stroke-width="1.2"/>' +
+      '<g fill="' + c + '" opacity=".85">' + [[56, 18], [62, 12], [52, 28], [58, 46], [66, 50]].map(p => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="1.6"/>').join('') + '</g>' +
+      '<circle cx="74" cy="26" r="9" fill="url(#' + id + 'r)" opacity=".55"/><circle cx="74" cy="26" r="6.4" fill="#fff"/><circle cx="75.5" cy="26.4" r="3.4" fill="' + c + '"/><circle cx="76" cy="26.4" r="1.7" fill="#06161a"/>' +
+      '<circle cx="86" cy="36" r="4.6" fill="#fff"/><circle cx="87" cy="36.4" r="2.5" fill="' + c + '"/><circle cx="87.4" cy="36.4" r="1.2" fill="#06161a"/>' +
+      '<path d="M70 42 Q78 48 84 44" stroke="' + d + '" stroke-width="1.6" fill="none" stroke-linecap="round"/>';
+  }
+};
+
+function _wrap(inner, glow, acc) {
   return '<svg class="fish" viewBox="0 0 100 60" aria-hidden="true">' +
-    (glow ? '<ellipse cx="52" cy="30" rx="46" ry="29" fill="' + glow + '" opacity=".22"/><ellipse cx="52" cy="30" rx="40" ry="25" fill="none" stroke="' + glow + '" stroke-width="1.5" opacity=".55"/>' : '') +
-    '<path d="M26 30 L4 10 Q10 30 4 50 Z" fill="' + d + '"/><path d="M42 13 Q54 -1 68 13 Z" fill="' + d + '"/>' +
-    '<ellipse cx="54" cy="30" rx="32" ry="19" fill="' + col + '"/><ellipse cx="56" cy="39" rx="24" ry="8" fill="' + l + '" opacity=".55"/>' +
-    '<path d="M50 32 Q58 44 66 36 Q58 34 50 32Z" fill="' + d + '"/>' +
-    '<circle cx="74" cy="26" r="5.2" fill="#fff"/><circle cx="75.6" cy="26.4" r="2.6" fill="#10202b"/>' +
-    '<path d="M80 36 Q85 37 87 34" stroke="' + d + '" stroke-width="2" fill="none" stroke-linecap="round"/>' + accSVG(acc) + '</svg>';
+    (glow ? '<ellipse cx="52" cy="30" rx="47" ry="29" fill="' + glow + '" opacity=".22"/><ellipse cx="52" cy="30" rx="41" ry="25" fill="none" stroke="' + glow + '" stroke-width="1.5" opacity=".55"/>' : '') +
+    inner + accSVG(acc) + '</svg>';
 }
-function fishPic(f) {            // a species picture with the right aura
-  return fishSVG(f.col, f.r === 4 ? '#ff7ad9' : f.r === 3 ? '#ffc54d' : null);
+function artSVG(cfg, glow, acc) {
+  const id = 'fa' + (++_fid), col = cfg.c;
+  if (cfg.custom) return _wrap(CUSTOM[cfg.custom](col, id), glow, acc);
+  const A = FA[cfg.a] || FA.std, dd = shade(col, -.5), fc = cfg.fc || shade(col, -.15), bl = cfg.bl || shade(col, .42), c2 = cfg.c2 || shade(col, -.42);
+  const eye = A.eye, tail = cfg.tail || A.tail, dorsal = cfg.dorsal || A.dorsal;
+  let s = '<defs><linearGradient id="' + id + 'g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + shade(col, -.28) + '"/><stop offset=".5" stop-color="' + col + '"/><stop offset="1" stop-color="' + bl + '"/></linearGradient><clipPath id="' + id + 'c"><path d="' + A.body + '"/></clipPath></defs>';
+  s += '<g fill="' + fc + '" stroke="' + dd + '" stroke-width=".9" stroke-linejoin="round"><path d="' + tail + '"/><path d="' + dorsal + '"/><path d="' + A.anal + '"/><path d="' + A.pelv + '"/></g>';
+  s += '<path d="' + A.body + '" fill="url(#' + id + 'g)" stroke="' + dd + '" stroke-width="1.3" stroke-linejoin="round"/>';
+  s += '<g clip-path="url(#' + id + 'c)">' + (PAT[cfg.p || 'none'] || PAT.none)(col, c2, dd) + '</g>';
+  s += '<path d="' + A.hl + '" stroke="#fff" stroke-opacity=".3" stroke-width="2.4" fill="none" stroke-linecap="round"/>';
+  s += '<path d="' + A.gill + '" stroke="' + dd + '" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".8"/>';
+  s += '<path d="' + A.pect + '" fill="' + fc + '" stroke="' + dd + '" stroke-width=".9" stroke-linejoin="round"/>';
+  if (cfg.x && EXTRA[cfg.x]) s += EXTRA[cfg.x](A, col, dd);
+  s += '<circle cx="' + eye[0] + '" cy="' + eye[1] + '" r="' + (eye[2] + 1) + '" fill="' + (cfg.ec || '#fff') + '" stroke="' + dd + '" stroke-width=".8"/><circle cx="' + (eye[0] + eye[2] * .3) + '" cy="' + (eye[1] + eye[2] * .1) + '" r="' + (eye[2] * .55) + '" fill="#10202b"/><circle cx="' + (eye[0] + eye[2] * .55) + '" cy="' + (eye[1] - eye[2] * .25) + '" r="' + (eye[2] * .2) + '" fill="#fff"/>';
+  s += '<path d="' + A.mouth + '" stroke="' + dd + '" stroke-width="1.5" fill="none" stroke-linecap="round"/>';
+  return _wrap(s, glow, acc);
 }
+/* a plain angler picture in any colour (used for default avatars and the logo) */
+function fishSVG(col, glow, acc) { return artSVG({ a: 'std', c: col, p: 'scales', c2: shade(col, -.4) }, glow, acc); }
+/* a species picture with the right aura */
+function speciesSVG(f, glow, acc) { return artSVG(Object.assign({ a: 'std', c: f.col }, SP[f.id] || {}), glow, acc); }
+function fishPic(f) { return speciesSVG(f, f.r === 4 ? '#ff7ad9' : f.r === 3 ? '#ffc54d' : null); }
+
 /* av = {k:'fish', col, acc}  or  {k:'catch', fid, acc} */
 function avatarSVG(av) {
   av = av || {};
   const f = av.k === 'catch' ? FISH[av.fid] : null;
-  return fishSVG(f ? f.col : (av.col || '#8fb8c9'), null, av.acc);
+  return f ? speciesSVG(f, null, av.acc) : fishSVG(av.col || '#8fb8c9', null, av.acc);
 }
 function fmtSize(cm) { return cm >= 100 ? (cm / 100).toFixed(2) + ' m' : cm.toFixed(1) + ' cm'; }
 function coinsHTML(n) { return '<span class="coin"></span>' + Math.round(n).toLocaleString(); }
