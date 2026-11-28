@@ -333,7 +333,7 @@ function upgradeRow(kind, list, i, cur) {
   else if (owned) btn = '<button class="btn" disabled type="button">Owned</button>';
   else if (next) btn = '<button class="btn primary" data-act="buy" data-kind="' + kind + '" type="button"' + (S.coins < u.p ? ' disabled' : '') + '>' + coinsHTML(u.p) + '</button>';
   else btn = '<button class="btn" disabled type="button">Locked</button>';
-  return '<div class="row' + (i === cur ? ' cur' : '') + (!owned && !next ? ' locked' : '') + '"><div class="swatch" style="background:' + u.col + '"></div><div class="info"><b>' + esc(u.n) + '</b><div class="stat">' + stats + '</div></div>' + btn + '</div>';
+  return '<div class="row' + (i === cur ? ' cur' : '') + (!owned && !next ? ' locked' : '') + '"><div class="pic">' + (kind === 'rod' ? rodSVG(i) : boatSVG(i)) + '</div><div class="info"><b>' + esc(u.n) + '</b><div class="stat">' + stats + '</div></div>' + btn + '</div>';
 }
 function renderShop() {
   let h = '<div class="h"><h2>Rods</h2><span class="muted">Catch more, catch better</span></div><div class="list">';
@@ -342,7 +342,7 @@ function renderShop() {
   BOATS.forEach((_, i) => { h += upgradeRow('boat', BOATS, i, S.boat); });
   h += '</div><div class="h"><h2>Bait</h2><span class="muted">Used up one per cast</span></div><div class="list">';
   BAITS.forEach(b => {
-    h += '<div class="row"><div class="swatch" style="background:' + (b.id === 'mythic' ? 'linear-gradient(90deg,#ff7ad9,#5af0ff)' : b.id === 'grub' ? '#ffcf4d' : b.id === 'minnow' ? '#9ec5d6' : '#c4895a') + '"></div>' +
+    h += '<div class="row"><div class="pic">' + baitSVG(b.id) + '</div>' +
       '<div class="info"><b>' + esc(b.n) + '</b><span>' + esc(b.d) + '</span><div class="stat"><span>You have ' + (S.bait[b.id] || 0) + '</span></div></div>' +
       '<div class="stack" style="gap:6px"><button class="btn primary sm" type="button" data-act="buybait" data-id="' + b.id + '" data-n="5"' + (S.coins < b.p * 5 ? ' disabled' : '') + '>5 for ' + coinsHTML(b.p * 5) + '</button>' +
       '<button class="btn sm" type="button" data-act="buybait" data-id="' + b.id + '" data-n="1"' + (S.coins < b.p ? ' disabled' : '') + '>1 for ' + coinsHTML(b.p) + '</button></div></div>';
