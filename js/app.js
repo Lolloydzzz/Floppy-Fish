@@ -298,7 +298,8 @@ function renderAll() {
 function renderHead() {
   $('#topav').innerHTML = avatarSVG(S.pub.av);
   $('#pn').textContent = S.pub.name;
-  $('#locline').textContent = curLoc().n + ' · ' + curBoat().n;
+  let lv = 1; try { lv = anglerLevel(S.pub.stats || { caught: S.st.caught, species: 0, earned: S.st.earned }).lvl; } catch (e) { /* keep level 1 */ }
+  $('#locline').textContent = 'Level ' + lv + ' · ' + curLoc().n + ' · ' + curBoat().n;
   $('#coins').innerHTML = coinsHTML(S.coins);
   $('#bagdot').hidden = !S.bag.length; $('#bagdot').textContent = S.bag.length;
 }
