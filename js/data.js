@@ -162,3 +162,40 @@ function anglerLevel(st) {
   const lo = 40 * (lvl - 1) * (lvl - 1), hi = 40 * lvl * lvl;
   return { xp, lvl, lo, hi, pct: Math.max(0, Math.min(100, (xp - lo) / (hi - lo) * 100)) };
 }
+
+
+/* ---------- shop pictures: rods, boats and bait as small SVGs ---------- */
+function rodSVG(i) {
+  const r = RODS[i], c = r.col, dark = shade(c, -0.35), n = 2 + i;      // better rods get more line guides
+  let guides = '';
+  for (let k = 1; k <= n; k++) { const t = k / (n + 1); guides += '<circle cx="' + (14 + 56 * t).toFixed(1) + '" cy="' + (46 - 36 * t).toFixed(1) + '" r="1.8" fill="none" stroke="' + dark + '" stroke-width="1.2"/>'; }
+  const gem = i === 4 ? '<circle cx="18" cy="42" r="3" fill="#ff5a7a" stroke="#fff" stroke-width=".8"/>' : i === 3 ? '<rect x="15" y="40" width="6" height="3" fill="#8be9fd"/>' : '';
+  return '<svg viewBox="0 0 88 60" aria-hidden="true">' +
+    '<path d="M70 10 Q80 22 76 40" fill="none" stroke="#e8f4ff" stroke-width="1" opacity=".8"/>' +
+    '<path d="M76 40 q-3 4 0 6 q3 1 3-2" fill="none" stroke="#e8f4ff" stroke-width="1.4"/>' +
+    '<line x1="12" y1="48" x2="72" y2="9" stroke="' + dark + '" stroke-width="5" stroke-linecap="round"/>' +
+    '<line x1="12" y1="48" x2="72" y2="9" stroke="' + c + '" stroke-width="3" stroke-linecap="round"/>' +
+    '<rect x="8" y="42" width="14" height="9" rx="4" transform="rotate(-33 15 46)" fill="#3a2a1f"/>' +
+    guides + gem +
+    '<circle cx="27" cy="45" r="5" fill="#cfd8dc" stroke="#607d8b" stroke-width="1.5"/><circle cx="27" cy="45" r="1.6" fill="#607d8b"/>' +
+    '</svg>';
+}
+function boatSVG(i) {
+  const b = BOATS[i], c = b.col, dk = shade(c, -0.3);
+  const w = '<path d="M0 46 Q11 41 22 46 T44 46 T66 46 T88 46 V60 H0Z" fill="#2f8fb8" opacity=".85"/>';
+  let top = '';
+  if (i === 0) top = '<rect x="22" y="40" width="44" height="5" rx="2" fill="' + c + '"/><rect x="26" y="45" width="36" height="3" fill="' + dk + '"/><line x1="30" y1="40" x2="30" y2="26" stroke="' + dk + '" stroke-width="2"/><path d="M30 26 l14 5 l-14 5z" fill="#f4efe0"/>';
+  if (i === 1) top = '<path d="M14 38 H74 L66 49 H22Z" fill="' + c + '"/><path d="M14 38 H74" stroke="#fff" stroke-width="2"/><line x1="36" y1="38" x2="50" y2="26" stroke="#7a5230" stroke-width="2.5" stroke-linecap="round"/><ellipse cx="51" cy="26" rx="4" ry="1.8" fill="#7a5230"/>';
+  if (i === 2) top = '<path d="M10 36 H78 L68 49 H20Z" fill="' + c + '"/><rect x="38" y="24" width="18" height="12" rx="2" fill="#f4efe0"/><rect x="41" y="27" width="5" height="5" fill="#7ec8e3"/><rect x="48" y="27" width="5" height="5" fill="#7ec8e3"/><line x1="64" y1="36" x2="64" y2="20" stroke="' + dk + '" stroke-width="2"/>';
+  if (i === 3) top = '<path d="M6 34 H82 L72 49 H16Z" fill="' + c + '"/><rect x="28" y="22" width="26" height="12" rx="2" fill="#f4efe0"/><rect x="31" y="25" width="6" height="5" fill="#7ec8e3"/><rect x="40" y="25" width="6" height="5" fill="#7ec8e3"/><rect x="58" y="14" width="3" height="20" fill="' + dk + '"/><line x1="59" y1="16" x2="76" y2="34" stroke="' + dk + '" stroke-width="1.5"/>';
+  if (i === 4) top = '<path d="M4 36 H84 L72 49 H16Z" fill="' + c + '"/><path d="M4 36 H84" stroke="#c9a227" stroke-width="2"/><rect x="22" y="26" width="40" height="10" rx="3" fill="#fff"/><rect x="30" y="16" width="24" height="10" rx="3" fill="#fff"/><rect x="34" y="19" width="5" height="4" fill="#7ec8e3"/><rect x="43" y="19" width="5" height="4" fill="#7ec8e3"/><line x1="42" y1="16" x2="42" y2="8" stroke="#c9a227" stroke-width="2"/><path d="M42 8 l8 3 l-8 3z" fill="#ef4f4f"/>';
+  return '<svg viewBox="0 0 88 60" aria-hidden="true">' + top + w + '</svg>';
+}
+function baitSVG(id) {
+  let g = '';
+  if (id === 'worm') g = '<path d="M14 40 Q24 20 34 38 T54 36 T74 30" fill="none" stroke="#d98a8a" stroke-width="7" stroke-linecap="round"/><path d="M14 40 Q24 20 34 38 T54 36 T74 30" fill="none" stroke="#b86a6a" stroke-width="1.2" stroke-dasharray="2 5" stroke-linecap="round"/><circle cx="74" cy="30" r="1.4" fill="#222"/>';
+  if (id === 'minnow') g = '<path d="M16 30 Q38 10 62 30 Q38 50 16 30Z" fill="#b8dcea"/><path d="M62 30 L78 18 V42Z" fill="#8fc3d6"/><circle cx="28" cy="27" r="2.6" fill="#111"/><path d="M34 22 Q44 30 34 38" fill="none" stroke="#fff" stroke-width="1.5" opacity=".7"/>';
+  if (id === 'grub') g = '<ellipse cx="44" cy="32" rx="26" ry="12" fill="#ffcf4d"/><path d="M26 32 v-1 M34 22 v20 M44 20 v24 M54 22 v20 M62 26 v12" stroke="#d9a21a" stroke-width="2"/><circle cx="24" cy="29" r="2" fill="#6b4a00"/><path d="M68 18 l3 6 l6 .5 l-5 4 l1.5 6 l-5.5 -3.5 l-5.5 3.5 l1.5 -6 l-5 -4 l6 -.5z" fill="#fff6c4" opacity=".9" transform="translate(-6 -6) scale(.8)"/>';
+  if (id === 'mythic') g = '<defs><linearGradient id="ml" x1="0" x2="1"><stop offset="0" stop-color="#ff7ad9"/><stop offset="1" stop-color="#5af0ff"/></linearGradient></defs><path d="M20 34 Q44 6 70 30 Q44 54 20 34Z" fill="url(#ml)"/><path d="M70 30 L82 20 V40Z" fill="#c9a6ff"/><circle cx="30" cy="31" r="2.6" fill="#fff"/><path d="M44 12 l2 5 l5 .5 l-4 3.5 l1.3 5 l-4.3 -3 l-4.3 3 l1.3 -5 l-4 -3.5 l5 -.5z" fill="#fff" opacity=".9"/>';
+  return '<svg viewBox="0 0 88 60" aria-hidden="true">' + g + '</svg>';
+}
