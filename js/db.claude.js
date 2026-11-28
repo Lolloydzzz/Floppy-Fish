@@ -188,3 +188,10 @@ DB.cancelAuction = async function (aid) {
   await DB.sendMail(DB.uid, { type: 'fish', fish: a.fish, why: 'unsold' });
   return true;
 };
+
+/* Admin tools exist only in the Firebase version. These stubs keep the shared game code working. */
+const _none = () => () => {};
+DB.subAdmins = cb => { cb([]); return _none(); };
+DB.subBans = cb => { cb([]); return _none(); };
+DB.subMyBan = cb => { cb(null); return _none(); };
+DB.subAnnouncements = cb => { cb([]); return _none(); };
