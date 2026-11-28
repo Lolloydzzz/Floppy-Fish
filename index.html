@@ -6,7 +6,7 @@
 <title>Floppy Fish</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="app">
@@ -18,25 +18,24 @@
 
   <!-- log in / sign up -->
   <section id="auth" hidden>
-    <div class="logo"><div class="logofish" id="authfish"></div><div><h1>Floppy Fish</h1><p id="authSub">Log in or make an account to fish with everyone.</p></div></div>
-    <form class="card newp" id="authForm" autocomplete="on">
-      <div class="seg two" id="authTabs" role="tablist" aria-label="Account">
+    <div class="logo"><div class="logofish" id="authfish"></div><div><h1>Floppy Fish</h1><p>Log in to your angler account.</p></div></div>
+    <div class="card newp">
+      <div class="seg two" id="authTabs" role="tablist">
         <button type="button" data-act="auth-mode" data-id="login" class="on">Log in</button>
         <button type="button" data-act="auth-mode" data-id="signup">Sign up</button>
       </div>
-      <div><label for="aemail">Email</label>
-        <input type="email" id="aemail" autocomplete="email" placeholder="you@example.com" required></div>
-      <div><label for="apass">Password</label>
-        <input type="password" id="apass" autocomplete="current-password" placeholder="At least 6 characters" required></div>
-      <div id="aconfirmWrap" hidden><label for="apass2">Confirm password</label>
-        <input type="password" id="apass2" autocomplete="new-password" placeholder="Repeat your password"></div>
-      <div class="err" id="autherr" role="alert"></div>
-      <button class="btn primary big" type="submit" id="authGo">Log in</button>
-      <button class="btn" type="button" id="forgotBtn" data-act="forgot">Forgot password?</button>
-      <div class="orauth"><span>or</span></div>
-      <button class="btn" type="button" data-act="guest-play">Continue as guest</button>
-      <p class="hint" id="authNote">A guest save stays on this browser. Add an email and password to play on any device.</p>
-    </form>
+      <form id="authForm" class="newp">
+        <div><label for="aemail">Email</label><input type="email" id="aemail" autocomplete="email" required></div>
+        <div><label for="apass">Password</label><input type="password" id="apass" autocomplete="current-password" minlength="6" required></div>
+        <div class="err" id="autherr" role="alert"></div>
+        <button class="btn primary big" type="submit" id="asubmit">Log in</button>
+        <button type="button" class="link" data-act="auth-forgot" id="aforgot">Forgot your password?</button>
+      </form>
+      <div class="or">or</div>
+      <button class="btn" type="button" data-act="auth-google">Continue with Google</button>
+      <button class="btn" type="button" data-act="auth-guest">Play as a guest</button>
+      <p class="hint">A guest profile can be saved later by creating an account.</p>
+    </div>
   </section>
 
   <!-- create profile -->
@@ -61,7 +60,6 @@
       <div class="money" id="coins"></div>
     </div>
     <div id="notice" class="notice" hidden></div>
-    <div id="guestbar" class="notice" hidden></div>
 
     <div id="main">
       <div class="tab on" id="t-fish">
