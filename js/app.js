@@ -557,23 +557,30 @@ function profileHTML(p, isMe, uid) {
       isMe ? '<button class="btn sm" type="button" data-act="ach-edit">Choose</button>' : '<span class="muted">' + (p.ach || []).length + ' / ' + ACHS.length + '</span>')
   ];
   if (isMe) {
-    right.push(panel('All achievements', '<div class="achs">' + ACHS.map(a => achRow(a.id, !!S.ach[a.id])).join('') + '</div>', '<span class="muted">' + Object.keys(S.ach).length + ' / ' + ACHS.length + '</span>'));
+    const ao = !!MORE.ach, shown = ao ? ACHS : ACHS.slice(0, 4);
+    right.push(panel('All achievements', '<div class="achs">' + shown.map(a => achRow(a.id, !!S.ach[a.id])).join('') + '</div>' + moreBtn('ach', ACHS.length - 4, ao), '<span class="muted">' + Object.keys(S.ach).length + ' / ' + ACHS.length + '</span>'));
     right.push(panel('Collection', collectionHTML(true)));
   }
   return h + '<div class="pgrid"><div class="pcol">' + left.join('') + '</div><div class="pcol">' + right.join('') + '</div></div>';
 }
+/* long lists start short; "See more" opens them. The open/closed choice is kept until the page reloads. */
+const MORE = {};
+const moreBtn = (id, n, open) => '<button type="button" class="btn sm more" data-act="more" data-id="' + id + '" aria-expanded="' + open + '">' + (open ? 'See less' : 'See more (' + n + ')') + '</button>';
 function collectionHTML() {
+  const open = !!MORE.col, PEEK = 6;
   const seen = Object.keys(S.book).filter(id => FISH[id]).length;
   let h = '<div class="muted" style="margin-bottom:6px">' + seen + ' / ' + TOTAL + ' species discovered</div><div class="cap" style="margin-bottom:8px"><i style="width:' + (seen / TOTAL * 100) + '%"></i></div>';
-  LOCS.forEach(L => {
+  const hidden = open ? 0 : TOTAL - PEEK;
+  LOCS.forEach((L, li) => {
+    if (!open && li > 0) return;
     h += '<div class="h"><h3 style="font-size:16px">' + esc(L.n) + '</h3></div><div class="grid">';
-    L.fish.forEach(f => {
+    L.fish.slice(0, open ? L.fish.length : PEEK).forEach(f => {
       const b = S.book[f.id];
       h += '<div class="spec r' + f.r + (b ? ' got' : ' un') + '">' + fishPic(f) + '<div class="nm">' + (b ? esc(f.name) : '???') + '</div><div class="bs">' + (b ? 'Best ' + fmtSize(b.best) + ' · x' + b.n : RN[f.r]) + '</div></div>';
     });
     h += '</div>';
   });
-  return h;
+  return h + moreBtn('col', hidden || TOTAL - PEEK, open);
 }
 function renderMe() { $('#meView').innerHTML = profileHTML(myPublic(), true, DB.uid); }
 function openProfile(uid) {
@@ -737,6 +744,7 @@ const ACT = {
   'adm-ban': () => { const uid = $('#bplayer').value; if (!uid) return; if (NET.admins[uid]) { toast('You cannot mute another admin.'); return; } tryAdmin(() => DB.ban(uid, nameOf(uid), $('#breason').value.trim()), nameOf(uid) + ' is muted.'); },
   'adm-unban': a => tryAdmin(() => DB.unban(a.dataset.id), 'Player unmuted.'),
   'chat-del': a => tryAdmin(() => DB.delChat(a.dataset.id)),
+  'more': a => { MORE[a.dataset.id] = !MORE[a.dataset.id]; renderMe(); },
   'theme': () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')
 };
 document.addEventListener('click', e => {
