@@ -301,3 +301,36 @@ nav button.on{background:rgba(255,255,255,.92);color:#2b3b9c;text-shadow:none}
 .notice{background:rgba(255,255,255,.9)}
 .announce{background:#d94a46;color:#fff}
 @media (max-width:420px){#main{padding:10px}.top{margin-top:8px}}
+
+/* header buttons inside red panel titles stay readable */
+.ph2 .btn{background:#fff;color:#8a2522;box-shadow:none}
+.themebtn{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.22);color:#fff;display:grid;place-items:center;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.45)}
+.themebtn:active{transform:scale(.94)}
+
+/* ---------- dark mode ---------- */
+:root[data-theme="dark"]{
+  --bg:#0e1b2e; --panel:#14293f; --panel2:#0d2034; --line:#2d4f6c;
+  --ink:#e6f2fb; --mute:#92b2c8; --accent:#e0584f; --accent-ink:#fff;
+  --coin-ink:#ffd166; --good:#4fd39a; --bad:#ff7a7a; --c4:#ff7ad9;
+  --bub:radial-gradient(circle closest-side at 50% 50%,rgba(150,200,255,.06) 0,rgba(150,200,255,.10) 70%,rgba(190,225,255,.30) 90%,transparent 100%);
+  color-scheme:dark;
+}
+:root[data-theme="dark"] html,:root[data-theme="dark"]{background:#070e20}
+:root[data-theme="dark"] body{background:linear-gradient(180deg,#27547a 0,#1a3a63 16%,#12254a 42%,#0b1633 72%,#070e20 100%) fixed}
+:root[data-theme="dark"] .top{background:linear-gradient(#3d7c97,#245a73);border-color:#173f52}
+:root[data-theme="dark"] .banner{border-color:#2f3a86;filter:brightness(.72) saturate(.92)}
+:root[data-theme="dark"] #main{background:linear-gradient(#10243a,#0b1b2d);border-color:#2d4f6c}
+:root[data-theme="dark"] .card,:root[data-theme="dark"] .row,:root[data-theme="dark"] .post,:root[data-theme="dark"] .auc,:root[data-theme="dark"] .spec,
+:root[data-theme="dark"] .phero,:root[data-theme="dark"] .prow2,:root[data-theme="dark"] .ach,:root[data-theme="dark"] .stats div,:root[data-theme="dark"] .panel{background-image:linear-gradient(#18304a,#112539)}
+:root[data-theme="dark"] .panel{border-color:#a73a37;box-shadow:3px 5px 10px rgba(0,0,0,.4)}
+:root[data-theme="dark"] .h{border-bottom-color:#4f9ccb}
+:root[data-theme="dark"] .h h2{color:#bfe3f7}
+:root[data-theme="dark"] .chip.on,:root[data-theme="dark"] .opt.on,:root[data-theme="dark"] .react .btn.on{color:#0e1b2e}
+:root[data-theme="dark"] #toast{color:#0e1b2e}
+:root[data-theme="dark"] .btn.danger{color:#2a0808}
+:root[data-theme="dark"] .notice{background:rgba(13,32,52,.92)}
+:root[data-theme="dark"] .announce{background:#c8453f}
+:root[data-theme="dark"] #scene{filter:brightness(.72) saturate(.9)}
+:root[data-theme="dark"] .ph2{background:linear-gradient(#c8514c,#9e302d)}
+:root[data-theme="dark"] .ph2 .btn{background:#f1f6fb;color:#7d1f1c}
+:root[data-theme="dark"] #sheet,:root[data-theme="dark"] #modal{background:rgba(0,4,12,.8)}
