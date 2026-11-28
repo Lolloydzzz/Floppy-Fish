@@ -13,12 +13,16 @@
 'use strict';
 
 const DB = {
-  fs: null, auth: null, user: null, uid: null, email: '', isGuest: false,
-  serverOk: false, canWrite: false, online: false, why: '',
+  fs: null, auth: null, user: null, uid: null, canWrite: false, online: false, why: '', needsAuth: false, acct: { mode: 'offline' },
   _saveTimer: 0, _saveChain: Promise.resolve(), _lastSaved: '',
-  _pubChain: Promise.resolve(), _lastPub: '', _visited: {}, _subs: []
+  _pubChain: Promise.resolve(), _lastPub: '', _visited: {}
 };
 const clone = o => JSON.parse(JSON.stringify(o));
+
+DB._setUser = function (user) {
+  DB.user = user; DB.uid = user.uid; DB.canWrite = true; DB.online = true;
+  DB.acct = user.isAnonymous ? { mode: 'guest' } : { mode: 'email', email: user.email || user.displayName || 'your account' };
+};
 
 DB.init = async function () {
   try {
@@ -26,110 +30,57 @@ DB.init = async function () {
     if (typeof FIREBASE_CONFIG === 'undefined' || /YOUR_/.test(FIREBASE_CONFIG.apiKey)) {
       DB.why = 'Firebase is not set up yet (add your config to firebase-config.js). You are playing offline on this device.'; return;
     }
-    if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+    firebase.initializeApp(FIREBASE_CONFIG);
     DB.auth = firebase.auth();
     DB.fs = firebase.firestore();
-    DB.serverOk = true;
-    // Do not create an anonymous account here: the login screen decides who plays.
-    // A returning player is restored from Firebase's saved session.
-    const user = await new Promise(res => { const off = DB.auth.onAuthStateChanged(u => { off(); res(u); }); });
-    if (user) DB.setUser(user);
+    const user = await new Promise(res => { let off = null; off = DB.auth.onAuthStateChanged(u => { if (off) off(); res(u); }); });
+    if (!user) { DB.needsAuth = true; return; }          // the app shows the log in / sign up screen
+    DB._setUser(user);
   } catch (e) {
     console.error(e);
-    DB.why = 'Could not connect to the game server (' + ((e && (e.code || e.message)) || 'error') + '). You are playing offline on this device.';
+    DB.why = 'Could not reach the game server (' + ((e && (e.code || e.message)) || 'error') + '). You are playing offline on this device.';
     DB.online = false;
-    DB.serverOk = false;
   }
 };
 
-/* ---------- accounts (email + password, with guest upgrade) ---------- */
-DB.setUser = function (user) {
-  DB.user = user || null;
-  DB.uid = user ? user.uid : null;
-  DB.email = user ? (user.email || '') : '';
-  DB.isGuest = !!(user && user.isAnonymous);
-  DB.online = !!user;
-  DB.canWrite = !!user;
-  DB._lastSaved = '';
-  DB._lastPub = '';
-};
-
-DB.resetSession = function () {
-  DB.unsubAll();
-  clearTimeout(DB._saveTimer);
-  DB._saveTimer = 0;
-  DB.setUser(null);
-  DB._saveChain = Promise.resolve();
-  DB._pubChain = Promise.resolve();
-  DB._visited = {};
-};
-
-DB._cred = (email, password) => firebase.auth.EmailAuthProvider.credential(email, password);
-
-DB.signIn = async function (email, password) {
-  const cred = await DB.auth.signInWithEmailAndPassword(email, password);
-  DB.setUser(cred.user);
-  return cred.user;
-};
-
-/* Creates a password account. If the player is currently a guest, the email and
-   password are linked to that guest account so its fish and coins are kept. */
-DB.signUp = async function (email, password) {
-  if (DB.user && DB.user.isAnonymous) {
-    const cred = await DB.user.linkWithCredential(DB._cred(email, password));
-    DB.setUser(cred.user);
-    return cred.user;
-  }
-  const cred = await DB.auth.createUserWithEmailAndPassword(email, password);
-  DB.setUser(cred.user);
-  return cred.user;
-};
-
-DB.signInGuest = async function () {
-  const cred = await DB.auth.signInAnonymously();
-  DB.setUser(cred.user);
-  return cred.user;
-};
-
-DB.signOut = async function () {
-  try { await DB.auth.signOut(); } finally { DB.resetSession(); }
-};
-
-DB.resetPassword = function (email) {
-  return DB.auth.sendPasswordResetEmail(email);
-};
-
-DB.changePassword = async function (current, next) {
-  const u = DB.auth.currentUser;
-  if (!u || !u.email) throw new Error('no-email');
-  await u.reauthenticateWithCredential(DB._cred(u.email, current));
-  await u.updatePassword(next);
-};
-
+/* ---------- accounts ---------- */
 DB.authError = function (e) {
-  const c = (e && (e.code || e.message)) || '';
-  const msg = {
+  const c = (e && e.code) || '';
+  const m = {
+    'auth/email-already-in-use': 'That email already has an account. Try logging in instead.',
     'auth/invalid-email': 'That email address does not look right.',
-    'auth/missing-email': 'Enter your email address.',
     'auth/missing-password': 'Enter your password.',
     'auth/weak-password': 'Use a password with at least 6 characters.',
-    'auth/email-already-in-use': 'That email already has an account. Try logging in instead.',
-    'auth/credential-already-in-use': 'That email already has an account. Log in instead.',
-    'auth/account-exists-with-different-credential': 'That email already has an account. Log in instead.',
-    'auth/user-not-found': 'Email or password is incorrect.',
-    'auth/wrong-password': 'Email or password is incorrect.',
-    'auth/invalid-credential': 'Email or password is incorrect.',
-    'auth/invalid-login-credentials': 'Email or password is incorrect.',
-    'auth/user-disabled': 'That account has been disabled.',
-    'auth/too-many-requests': 'Too many attempts. Wait a minute, then try again.',
-    'auth/network-request-failed': 'Network problem. Check your connection and try again.',
-    'auth/operation-not-allowed': 'Email and password sign-in is not enabled in Firebase yet. Turn it on under Authentication > Sign-in method.',
-    'auth/requires-recent-login': 'Please log in again before changing your password.',
-    'auth/no-email': 'This account does not have an email address.',
-    'no-email': 'This account does not have an email address.'
-  }[c];
-  return msg || 'Something went wrong. Please try again.';
+    'auth/invalid-credential': 'Email or password is wrong.',
+    'auth/wrong-password': 'Email or password is wrong.',
+    'auth/user-not-found': 'Email or password is wrong.',
+    'auth/too-many-requests': 'Too many tries. Wait a minute and try again.',
+    'auth/operation-not-allowed': 'This sign-in method is not turned on in Firebase yet (Authentication, Sign-in method).',
+    'auth/popup-closed-by-user': 'The sign-in window was closed.',
+    'auth/popup-blocked': 'Your browser blocked the sign-in window. Allow pop-ups and try again.',
+    'auth/network-request-failed': 'No connection. Check your internet and try again.',
+    'auth/credential-already-in-use': 'That account already has a game profile. Log out and log in with it instead.',
+    'auth/unauthorized-domain': 'This website address is not allowed in Firebase yet (Authentication, Settings, Authorized domains).'
+  };
+  return m[c] || ('Sign-in failed (' + (c || 'error') + ').');
 };
+/* Create an account. A guest is upgraded in place, so the profile and progress stay. Returns 'linked' or 'created'. */
+DB.signUp = async function (email, pw) {
+  if (DB.user && DB.user.isAnonymous) {
+    const r = await DB.user.linkWithCredential(firebase.auth.EmailAuthProvider.credential(email, pw));
+    DB._setUser(r.user); return 'linked';
+  }
+  await DB.auth.createUserWithEmailAndPassword(email, pw); return 'created';
+};
+DB.logIn = (email, pw) => DB.auth.signInWithEmailAndPassword(email, pw);
+DB.google = async function () {
+  const prov = new firebase.auth.GoogleAuthProvider();
+  if (DB.user && DB.user.isAnonymous) { const r = await DB.user.linkWithPopup(prov); DB._setUser(r.user); return 'linked'; }
+  await DB.auth.signInWithPopup(prov); return 'signed-in';
+};
+DB.guest = () => DB.auth.signInAnonymously();
+DB.resetPassword = email => DB.auth.sendPasswordResetEmail(email);
+DB.logOut = () => DB.auth.signOut();
 
 DB.lkey = () => 'ff2.' + (DB.uid || 'local');
 
@@ -146,35 +97,27 @@ DB.save = function (S) { clearTimeout(DB._saveTimer); DB._saveTimer = setTimeout
 DB.saveNow = function (S) {
   const j = JSON.stringify(S);
   try { localStorage.setItem(DB.lkey(), j); } catch (e) { /* storage blocked */ }
-  if (!DB.online || !DB.uid || j === DB._lastSaved) return DB._saveChain;
+  if (!DB.online || j === DB._lastSaved) return DB._saveChain;
   DB._lastSaved = j;
-  const uid = DB.uid;                       // capture: the player may log out mid-save
-  DB._saveChain = DB._saveChain.then(() => DB.fs.doc('saves/' + uid).set(JSON.parse(j))).catch(e => console.warn('save failed', e));
+  DB._saveChain = DB._saveChain.then(() => DB.fs.doc('saves/' + DB.uid).set(JSON.parse(j))).catch(e => console.warn('save failed', e));
   return DB._saveChain;
 };
 
 /* ---------- public profile ---------- */
 DB.publishProfile = function (pub) {
-  if (!DB.online || !DB.uid) return;
+  if (!DB.online) return;
   const j = JSON.stringify(pub);
   if (j === DB._lastPub) return;
   DB._lastPub = j;
-  const uid = DB.uid;
-  DB._pubChain = DB._pubChain.then(() => DB.fs.doc('players/' + uid).set(JSON.parse(j))).catch(e => console.warn('profile publish failed', e));
+  DB._pubChain = DB._pubChain.then(() => DB.fs.doc('players/' + DB.uid).set(JSON.parse(j))).catch(e => console.warn('profile publish failed', e));
 };
 
 /* ---------- subscriptions ---------- */
 DB.sub = function (query, cb) {
-  const un = query.onSnapshot(
+  return query.onSnapshot(
     snap => cb(snap.docs.map(d => Object.assign({ id: d.id }, d.data()))),
     e => console.warn('subscription ended', e && e.code)
   );
-  DB._subs.push(un);
-  return un;
-};
-DB.unsubAll = function () {
-  DB._subs.forEach(un => { try { un(); } catch (e) { /* already closed */ } });
-  DB._subs = [];
 };
 DB.subPlayers  = cb => DB.sub(DB.fs.collection('players'), cb);
 DB.subChat     = cb => DB.sub(DB.fs.collection('chat').orderBy('t', 'desc').limit(60), cb);
