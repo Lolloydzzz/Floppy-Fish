@@ -59,6 +59,30 @@
       <div class="who"><b id="pn"></b><span id="locline"></span></div>
       <div class="money" id="coins"></div>
     </div>
+    <header class="banner">
+      <svg class="bart" viewBox="0 0 900 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs><linearGradient id="bannerGrad" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#a9c8ff"/><stop offset=".55" stop-color="#6f8ef0"/><stop offset="1" stop-color="#3a4cb6"/></linearGradient></defs>
+        <rect width="900" height="150" fill="url(#bannerGrad)"/>
+        <g fill="#fff" opacity=".24">
+          <path d="M40 78 Q130 8 250 70 Q130 142 40 78Z"/><path d="M250 70 L310 22 V118Z"/>
+          <path d="M470 108 Q520 66 590 100 Q520 140 470 108Z"/><path d="M590 100 L624 74 V128Z"/>
+        </g>
+        <g fill="none" stroke="#fff" stroke-width="3" opacity=".28">
+          <path d="M0 122 Q45 104 90 122 T180 122 T270 122 T360 122 T450 122 T540 122 T630 122 T720 122 T810 122 T900 122"/>
+          <path d="M0 136 Q45 118 90 136 T180 136 T270 136 T360 136 T450 136 T540 136 T630 136 T720 136 T810 136 T900 136"/>
+        </g>
+        <g fill="#fff" opacity=".35"><circle cx="330" cy="40" r="7"/><circle cx="352" cy="22" r="4"/><circle cx="700" cy="36" r="9"/><circle cx="730" cy="60" r="5"/><circle cx="650" cy="20" r="4"/></g>
+      </svg>
+      <div class="btitle">Floppy Fish</div>
+      <nav id="nav">
+        <button data-act="tab" data-id="fish" class="on" type="button">Fish</button>
+        <button data-act="tab" data-id="bag" type="button">Bag<span class="dot" id="bagdot" hidden></span></button>
+        <button data-act="tab" data-id="shop" type="button">Shop</button>
+        <button data-act="tab" data-id="market" type="button">Auction</button>
+        <button data-act="tab" data-id="social" type="button">Social<span class="dot" id="socdot" hidden></span></button>
+        <button data-act="tab" data-id="me" type="button">Me</button>
+      </nav>
+    </header>
     <div id="notice" class="notice" hidden></div>
     <div id="announce" class="announce" hidden></div>
 
@@ -116,15 +140,6 @@
 
       <div class="tab" id="t-me"><div id="meView" class="stack"></div></div>
     </div>
-
-    <nav id="nav">
-      <button data-act="tab" data-id="fish" class="on" type="button">Fish</button>
-      <button data-act="tab" data-id="bag" type="button">Bag<span class="dot" id="bagdot" hidden></span></button>
-      <button data-act="tab" data-id="shop" type="button">Shop</button>
-      <button data-act="tab" data-id="market" type="button">Auction</button>
-      <button data-act="tab" data-id="social" type="button">Social<span class="dot" id="socdot" hidden></span></button>
-      <button data-act="tab" data-id="me" type="button">Me</button>
-    </nav>
   </section>
 </div>
 
