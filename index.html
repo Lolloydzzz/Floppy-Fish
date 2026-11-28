@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Floppy Fish</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- loading -->
+  <section id="boot">
+    <div class="logo"><div class="logofish" id="bootfish"></div><div><h1>Floppy Fish</h1><p id="bootmsg">Connecting...</p></div></div>
+  </section>
+
+  <!-- create profile -->
+  <section id="create" hidden>
+    <div class="logo"><div class="logofish" id="createfish"></div><div><h1>Floppy Fish</h1><p>Make your angler profile to start.</p></div></div>
+    <form class="card newp" id="createForm" autocomplete="off">
+      <div class="avline"><div data-avprev class="avprev"></div>
+        <div class="grow"><label for="cname">Player name</label>
+          <input type="text" id="cname" maxlength="16" placeholder="Captain Name"></div></div>
+      <div><label>Profile picture</label><div data-avpick></div></div>
+      <div class="err" id="cerr" role="alert"></div>
+      <button class="btn primary big" type="submit">Start fishing</button>
+      <p class="hint" id="createNote"></p>
+    </form>
+  </section>
+
+  <!-- game -->
+  <section id="game" hidden>
+    <div class="top">
+      <button class="avbtn" data-act="tab" data-id="me" aria-label="Open my profile"><div id="topav" class="avc"></div></button>
+      <div class="who"><b id="pn"></b><span id="locline"></span></div>
+      <div class="money" id="coins"></div>
+    </div>
+    <div id="notice" class="notice" hidden></div>
+
+    <div id="main">
+      <div class="tab on" id="t-fish">
+        <canvas id="scene" aria-label="Fishing scene"></canvas>
+        <div class="chips" id="locChips" role="group" aria-label="Fishing locations"></div>
+        <div id="status" aria-live="polite"></div>
+        <div id="reelbox" hidden>
+          <div class="bar" id="bar"><div id="zone"></div><div id="marker"></div></div>
+          <div class="pips"><span>Catch <b id="hits"></b></span><span>Slips <b id="slips"></b></span></div>
+        </div>
+        <button class="btn primary" id="mainbtn" type="button"></button>
+        <div class="chips" id="baitRow" role="group" aria-label="Bait"></div>
+        <div class="hint" id="hint"></div>
+      </div>
+
+      <div class="tab" id="t-bag"><div id="bagView" class="stack"></div></div>
+      <div class="tab" id="t-shop"><div id="shopView" class="stack"></div></div>
+      <div class="tab" id="t-market"><div id="marketView" class="stack"></div></div>
+
+      <div class="tab" id="t-social">
+        <div class="seg" id="seg">
+          <button type="button" data-act="stab" data-id="feed" class="on">Feed</button>
+          <button type="button" data-act="stab" data-id="chat">Chat</button>
+          <button type="button" data-act="stab" data-id="people">People</button>
+        </div>
+        <div class="stack" id="s-feed">
+          <div class="card compose">
+            <label for="postText" class="sr">Write a post</label>
+            <textarea id="postText" rows="2" maxlength="500" placeholder="Share a catch, a tip, or a brag..."></textarea>
+            <button class="btn primary" type="button" data-act="post">Post</button>
+          </div>
+          <div class="stack" id="feedList"></div>
+        </div>
+        <div class="stack" id="s-chat" hidden>
+          <div class="chatbox" id="chatList" aria-live="polite"></div>
+          <form class="chatform" id="chatForm" autocomplete="off">
+            <label for="chatText" class="sr">Chat message</label>
+            <input type="text" id="chatText" maxlength="300" placeholder="Say hi to the lake...">
+            <button class="btn primary" type="submit">Send</button>
+          </form>
+        </div>
+        <div class="stack" id="s-people" hidden>
+          <label for="psearch" class="sr">Search players</label>
+          <input type="search" id="psearch" class="search" placeholder="Search players">
+          <div class="seg small" id="psort">
+            <button type="button" data-act="psort" data-id="species" class="on">Most species</button>
+            <button type="button" data-act="psort" data-id="earned">Most coins</button>
+            <button type="button" data-act="psort" data-id="caught">Most caught</button>
+          </div>
+          <div class="stack" id="peopleList"></div>
+        </div>
+      </div>
+
+      <div class="tab" id="t-me"><div id="meView" class="stack"></div></div>
+    </div>
+
+    <nav id="nav">
+      <button data-act="tab" data-id="fish" class="on" type="button">Fish</button>
+      <button data-act="tab" data-id="bag" type="button">Bag<span class="dot" id="bagdot" hidden></span></button>
+      <button data-act="tab" data-id="shop" type="button">Shop</button>
+      <button data-act="tab" data-id="market" type="button">Auction</button>
+      <button data-act="tab" data-id="social" type="button">Social<span class="dot" id="socdot" hidden></span></button>
+      <button data-act="tab" data-id="me" type="button">Me</button>
+    </nav>
+  </section>
+</div>
+
+<!-- catch result -->
+<div id="sheet" hidden>
+  <div class="in" role="dialog" aria-modal="true" aria-labelledby="shn">
+    <div class="big" id="shfish"></div>
+    <div class="badges" id="shbadges"></div>
+    <h2 id="shn"></h2>
+    <div class="muted" id="shinfo"></div>
+    <div class="acts">
+      <button class="btn primary" id="sell" type="button"></button>
+      <button class="btn" id="keep" type="button"></button>
+    </div>
+  </div>
+</div>
+
+<!-- generic modal -->
+<div id="modal" hidden>
+  <div class="in" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="mhead"><h2 id="modalTitle"></h2><button class="btn" type="button" data-act="modal-close">Close</button></div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<!-- another player's profile -->
+<div id="pv" hidden>
+  <div class="pvin">
+    <div class="mhead"><h2>Profile</h2><button class="btn" type="button" data-act="pv-close">Back</button></div>
+    <div id="pvBody" class="stack"></div>
+  </div>
+</div>
+
+<div id="toast" hidden></div>
+
+<script src="js/data.js"></script>
+<script src="js/db.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

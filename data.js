@@ -1,0 +1,155 @@
+/* data.js - static game data and pure helpers. No network, no DOM state. */
+'use strict';
+
+const RN = ['Common', 'Uncommon', 'Rare', 'Legendary', 'Mythical'];
+
+const RODS = [
+  { n: 'Twig Rod',       p: 0,    speed: 1,    zone: .30, luck: 0,  col: '#a9825a' },
+  { n: 'Bamboo Rod',     p: 120,  speed: 1.2,  zone: .34, luck: .4, col: '#d8c07a' },
+  { n: 'Fiberglass Rod', p: 600,  speed: 1.45, zone: .38, luck: .9, col: '#6fd0e0' },
+  { n: 'Carbon Rod',     p: 2200, speed: 1.75, zone: .42, luck: 1.5, col: '#3a3f4a' },
+  { n: 'Golden Rod',     p: 7500, speed: 2.1,  zone: .48, luck: 2.4, col: '#ffcf4d' }
+];
+
+const BOATS = [
+  { n: 'Wooden Raft',    p: 0,     cap: 5,  col: '#9b7348' },
+  { n: 'Rowboat',        p: 250,   cap: 10, col: '#c4573d' },
+  { n: 'Skiff',          p: 1000,  cap: 18, col: '#3f86c9' },
+  { n: 'Trawler',        p: 3500,  cap: 30, col: '#2f9a7a' },
+  { n: 'Explorer Yacht', p: 11000, cap: 50, col: '#f1ede2' }
+];
+
+/* Bait is used up one piece per cast. speed multiplies bite speed, luck adds to rod luck,
+   myth multiplies the chance of a mythical fish. */
+const BAITS = [
+  { id: 'worm',   n: 'Worm',          p: 6,   speed: 1.25, luck: 0,  myth: 1,  d: 'Bites come 25% faster' },
+  { id: 'minnow', n: 'Shiny Minnow',  p: 30,  speed: 1,    luck: .6, myth: 1,  d: '+60% rare luck' },
+  { id: 'grub',   n: 'Golden Grub',   p: 140, speed: 1.15, luck: 1.4, myth: 2, d: '+140% rare luck, faster bites' },
+  { id: 'mythic', n: 'Mythic Lure',   p: 1500, speed: 1,   luck: 1,  myth: 6,  d: 'Mythical fish 6x more likely' }
+];
+
+/* fish: [name, rarity, colour, base value, min cm, max cm]  rarity 4 = Mythical */
+const LOCS = [
+  { id: 'pond', n: 'Lily Pond', boat: 0, sky: ['#9fd8ee', '#e6f6f0'], water: ['#4aa38e', '#1f6b66'], sun: '#fff3b0',
+    fish: [['Pond Minnow', 0, '#8fc7a8', 4, 5, 12], ['Bluegill', 0, '#5f9fd0', 6, 10, 24], ['Golden Carp', 1, '#f0b43c', 16, 25, 60],
+           ['Mud Catfish', 1, '#8a7660', 20, 30, 70], ['Pearl Koi', 2, '#f4d7e6', 55, 40, 80], ['Moon Koi', 3, '#c9d4ff', 160, 60, 110],
+           ['Jade Dragon Carp', 4, '#34e0a1', 6000, 150, 300]] },
+  { id: 'river', n: 'Mossy River', boat: 1, sky: ['#a9cfe8', '#e8efe0'], water: ['#4c93b0', '#255f7e'], sun: '#fff7d0',
+    fish: [['Brook Trout', 0, '#7cae6a', 8, 15, 40], ['Silver Chub', 0, '#b9c7cf', 10, 20, 45], ['River Perch', 1, '#d9a441', 24, 25, 50],
+           ['Whisker Barbel', 1, '#a58f72', 30, 40, 90], ['Rainbow Salmon', 2, '#e57f8e', 90, 60, 110], ['Ghost Sturgeon', 3, '#dfe9ee', 260, 120, 250],
+           ['Hydra Eel', 4, '#b06bff', 9000, 200, 420]] },
+  { id: 'lake', n: 'Amber Lake', boat: 2, sky: ['#f6b27a', '#fbe3b9'], water: ['#3c7fae', '#173f66'], sun: '#ffe7a3',
+    fish: [['Lake Bass', 0, '#6e9a5a', 14, 25, 55], ['Walleye', 0, '#c2b36a', 18, 30, 70], ['Lake Pike', 1, '#5fa383', 40, 50, 110],
+           ['Silver Carp', 1, '#aab8c2', 48, 50, 100], ['Amber Muskie', 2, '#e0912f', 150, 90, 150], ['Lake Lord', 3, '#6b5bd6', 420, 140, 220],
+           ['Phoenix Pike', 4, '#ff6a3d', 14000, 180, 300]] },
+  { id: 'reef', n: 'Coral Reef', boat: 3, sky: ['#7fd6e6', '#d9f6ef'], water: ['#22b3c4', '#0b6a85'], sun: '#fffbe0',
+    fish: [['Clownfish', 0, '#ff8a3d', 30, 6, 12], ['Blue Tang', 0, '#3f8cff', 36, 15, 30], ['Lionfish', 1, '#d4573e', 85, 20, 40],
+           ['Angelfish', 1, '#f2d04a', 95, 15, 30], ['Mandarin Dragonet', 2, '#33c7b0', 260, 5, 10], ['Coral King', 3, '#ff5fa2', 700, 100, 200],
+           ['Siren Angelfish', 4, '#ff7ad9', 22000, 60, 120]] },
+  { id: 'deep', n: 'Midnight Trench', boat: 4, sky: ['#1b2a4a', '#3a3f6b'], water: ['#0f3a63', '#030f24'], sun: '#dfe7ff',
+    fish: [['Lanternfish', 0, '#4f86a8', 60, 6, 15], ['Viperfish', 0, '#46607d', 75, 20, 35], ['Anglerfish', 1, '#7a4f7a', 170, 30, 90],
+           ['Gulper Eel', 1, '#3a3f66', 200, 60, 150], ['Oarfish', 2, '#c8d6e0', 520, 200, 500], ['Abyss Leviathan', 3, '#2fe0c2', 1500, 300, 800],
+           ['Kraken Spawn', 4, '#5af0ff', 40000, 400, 900]] }
+];
+
+const FISH = {};
+LOCS.forEach(L => {
+  L.fish = L.fish.map((f, i) => {
+    const o = { id: L.id + i, loc: L.id, name: f[0], r: f[1], col: f[2], base: f[3], min: f[4], max: f[5] };
+    FISH[o.id] = o;
+    return o;
+  });
+});
+const TOTAL = Object.keys(FISH).length;
+
+const SWATCH = ['#ff8a3d', '#ffd34d', '#5fd69a', '#4fb3ff', '#a78bfa', '#ff6fa8', '#ef4f4f', '#2dd4bf', '#94a3b8', '#f5f5f4'];
+const ACCS = [['none', 'None'], ['cap', 'Cap'], ['crown', 'Crown'], ['shades', 'Shades'], ['bow', 'Bow']];
+
+/* ---------- achievements ---------- */
+function ctxOf(S) {
+  let sp = 0, maxR = -1, locDone = false, big = 0;
+  Object.keys(S.book).forEach(id => {
+    const f = FISH[id]; if (!f) return;
+    sp++; maxR = Math.max(maxR, f.r); big = Math.max(big, S.book[id].best || 0);
+  });
+  LOCS.forEach(L => { if (L.fish.every(f => S.book[f.id])) locDone = true; });
+  return { sp, maxR, locDone, big };
+}
+const ACHS = [
+  { id: 'first',  n: 'First Catch',      d: 'Land your first fish',            ck: S => S.st.caught >= 1 },
+  { id: 'c10',    n: 'Getting Hooked',   d: 'Catch 10 fish',                   ck: S => S.st.caught >= 10 },
+  { id: 'c100',   n: 'Seasoned Angler',  d: 'Catch 100 fish',                  ck: S => S.st.caught >= 100 },
+  { id: 'c500',   n: 'Master Angler',    d: 'Catch 500 fish',                  ck: S => S.st.caught >= 500 },
+  { id: 'sp10',   n: 'Collector',        d: 'Discover 10 species',             ck: (S, c) => c.sp >= 10 },
+  { id: 'sp25',   n: 'Curator',          d: 'Discover 25 species',             ck: (S, c) => c.sp >= 25 },
+  { id: 'loc',    n: 'Local Legend',     d: 'Discover every fish in one water', ck: (S, c) => c.locDone },
+  { id: 'rare',   n: 'Rare Find',        d: 'Catch a rare fish',               ck: (S, c) => c.maxR >= 2 },
+  { id: 'leg',    n: 'Legend Hunter',    d: 'Catch a legendary fish',          ck: (S, c) => c.maxR >= 3 },
+  { id: 'myth',   n: 'Touched by Myth',  d: 'Catch a mythical fish',           ck: (S, c) => c.maxR >= 4 },
+  { id: 'big',    n: 'The Big One',      d: 'Land a fish over 2 metres',       ck: (S, c) => c.big >= 200 },
+  { id: 'rich',   n: 'Pocket Change',    d: 'Earn 1,000 coins in total',       ck: S => S.st.earned >= 1000 },
+  { id: 'tycoon', n: 'Fish Tycoon',      d: 'Earn 25,000 coins in total',      ck: S => S.st.earned >= 25000 },
+  { id: 'boat',   n: 'Captain',          d: 'Own a Trawler',                   ck: S => S.boat >= 3 },
+  { id: 'rod',    n: 'Golden Touch',     d: 'Own the Golden Rod',              ck: S => S.rod >= 4 },
+  { id: 'bait',   n: 'Bait and Switch',  d: 'Use 25 pieces of bait',           ck: S => S.st.baitUsed >= 25 },
+  { id: 'sail',   n: 'Globetrotter',     d: 'Fish in all 5 waters',            ck: S => Object.keys(S.st.sailed).length >= 5 },
+  { id: 'sold',   n: 'Gavel Time',       d: 'Sell a fish at auction',          ck: S => S.st.sold >= 1 },
+  { id: 'won',    n: 'Winning Bid',      d: 'Win an auction',                  ck: S => S.st.won >= 1 },
+  { id: 'post',   n: 'Say Something',    d: 'Write a post',                    ck: S => S.st.posts >= 1 },
+  { id: 'chat',   n: 'Chatterbox',       d: 'Send 10 chat messages',           ck: S => S.st.chats >= 10 }
+];
+const ACH = {}; ACHS.forEach(a => { ACH[a.id] = a; });
+
+/* ---------- helpers ---------- */
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function shade(hex, p) {
+  const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const f = p < 0 ? 0 : 255, t = Math.abs(p);
+  r = Math.round((f - r) * t + r); g = Math.round((f - g) * t + g); b = Math.round((f - b) * t + b);
+  return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+}
+function accSVG(acc) {
+  if (acc === 'crown') return '<path d="M58 12 L60 1 L66 8 L72 1 L75 13 Z" fill="#ffd166" stroke="#b8860b" stroke-width="1"/>';
+  if (acc === 'cap')   return '<path d="M56 13 Q68 -3 82 15 Z" fill="#ff5a4d"/><rect x="74" y="12" width="15" height="3.5" rx="1.7" fill="#c43d30"/>';
+  if (acc === 'shades') return '<rect x="66" y="21" width="17" height="8.5" rx="3.5" fill="#10202b"/><rect x="68" y="23" width="5" height="2" rx="1" fill="#6fd0e0" opacity=".7"/>';
+  if (acc === 'bow')   return '<path d="M46 42 L37 35 L37 49 Z M46 42 L55 35 L55 49 Z" fill="#ff6fa8"/><circle cx="46" cy="42" r="3" fill="#d94a85"/>';
+  return '';
+}
+/* colour is a hex string; glow is an optional aura colour; acc an accessory id */
+function fishSVG(col, glow, acc) {
+  const d = shade(col, -.28), l = shade(col, .35);
+  return '<svg class="fish" viewBox="0 0 100 60" aria-hidden="true">' +
+    (glow ? '<ellipse cx="52" cy="30" rx="46" ry="29" fill="' + glow + '" opacity=".22"/><ellipse cx="52" cy="30" rx="40" ry="25" fill="none" stroke="' + glow + '" stroke-width="1.5" opacity=".55"/>' : '') +
+    '<path d="M26 30 L4 10 Q10 30 4 50 Z" fill="' + d + '"/><path d="M42 13 Q54 -1 68 13 Z" fill="' + d + '"/>' +
+    '<ellipse cx="54" cy="30" rx="32" ry="19" fill="' + col + '"/><ellipse cx="56" cy="39" rx="24" ry="8" fill="' + l + '" opacity=".55"/>' +
+    '<path d="M50 32 Q58 44 66 36 Q58 34 50 32Z" fill="' + d + '"/>' +
+    '<circle cx="74" cy="26" r="5.2" fill="#fff"/><circle cx="75.6" cy="26.4" r="2.6" fill="#10202b"/>' +
+    '<path d="M80 36 Q85 37 87 34" stroke="' + d + '" stroke-width="2" fill="none" stroke-linecap="round"/>' + accSVG(acc) + '</svg>';
+}
+function fishPic(f) {            // a species picture with the right aura
+  return fishSVG(f.col, f.r === 4 ? '#ff7ad9' : f.r === 3 ? '#ffc54d' : null);
+}
+/* av = {k:'fish', col, acc}  or  {k:'catch', fid, acc} */
+function avatarSVG(av) {
+  av = av || {};
+  const f = av.k === 'catch' ? FISH[av.fid] : null;
+  return fishSVG(f ? f.col : (av.col || '#8fb8c9'), null, av.acc);
+}
+function fmtSize(cm) { return cm >= 100 ? (cm / 100).toFixed(2) + ' m' : cm.toFixed(1) + ' cm'; }
+function coinsHTML(n) { return '<span class="coin"></span>' + Math.round(n).toLocaleString(); }
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function dateStr(ms) { return ms ? new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : 'recently'; }
+function timeAgo(ms) {
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 45) return 'just now';
+  if (s < 3600) return Math.round(s / 60) + ' min ago';
+  if (s < 86400) return Math.round(s / 3600) + ' h ago';
+  return Math.round(s / 86400) + ' d ago';
+}
+function timeLeft(ms) {
+  let s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); s = s % 60;
+  return h ? h + 'h ' + m + 'm' : m ? m + 'm ' + String(s).padStart(2, '0') + 's' : s + 's';
+}
