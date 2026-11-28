@@ -216,3 +216,17 @@ DB.cancelAuction = async function (aid) {
     return true;
   });
 };
+
+/* ---------- admin tools ----------
+   Admins are the people who have a document in the "admins" collection. Only the Firebase console can
+   create those documents (see database/firestore.rules). Every action below is checked by the rules. */
+DB.subAdmins        = cb => DB.sub(DB.fs.collection('admins'), cb);
+DB.subBans          = cb => DB.sub(DB.fs.collection('bans'), cb);
+DB.subMyBan         = cb => DB.fs.doc('bans/' + DB.uid).onSnapshot(s => cb(s.exists ? s.data() : null), e => console.warn('ban watch ended', e && e.code));
+DB.subAnnouncements = cb => DB.sub(DB.fs.collection('announcements').orderBy('t', 'desc').limit(5), cb);
+DB.postAnnouncement = text => DB.fs.collection('announcements').add({ uid: DB.uid, text: String(text).slice(0, 300), t: Date.now() });
+DB.delAnnouncement  = id => DB.fs.doc('announcements/' + id).delete();
+DB.ban   = (uid, name, reason) => DB.fs.doc('bans/' + uid).set({ uid, name: String(name || '').slice(0, 16), reason: String(reason || '').slice(0, 100), t: Date.now(), by: DB.uid });
+DB.unban = uid => DB.fs.doc('bans/' + uid).delete();
+DB.delChat = id => DB.fs.doc('chat/' + id).delete();
+DB.gift  = (uid, amt) => DB.sendMail(uid, { type: 'coins', amt, why: 'gift' });
