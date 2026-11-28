@@ -295,6 +295,19 @@ function renderAll() {
   renderHead();
   ({ fish: renderFish, bag: renderBag, shop: renderShop, market: renderMarket, social: renderSocial, me: renderMe })[tab]();
 }
+/* light / dark mode: the saved choice wins, otherwise the device setting (set early by a script in index.html) */
+const SUN = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></g></svg>';
+const MOON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z" fill="currentColor"/></svg>';
+function paintTheme() {
+  const dark = document.documentElement.dataset.theme === 'dark', b = $('#themeBtn');
+  if (b) { b.innerHTML = dark ? SUN : MOON; b.title = dark ? 'Switch to light mode' : 'Switch to dark mode'; }
+}
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('ff2.theme', t); } catch (e) { /* storage blocked */ }
+  paintTheme();
+}
+paintTheme();
 function renderHead() {
   $('#topav').innerHTML = avatarSVG(S.pub.av);
   $('#pn').textContent = S.pub.name;
@@ -723,7 +736,8 @@ const ACT = {
   'adm-gift': () => { const uid = $('#gplayer').value, n = Math.floor(+$('#gamt').value); if (!uid || !(n >= 1 && n <= 1000000)) { toast('Pick a player and 1 to 1,000,000 coins.'); return; } tryAdmin(() => DB.gift(uid, n), 'Sent ' + n.toLocaleString() + ' coins to ' + nameOf(uid) + '.'); },
   'adm-ban': () => { const uid = $('#bplayer').value; if (!uid) return; if (NET.admins[uid]) { toast('You cannot mute another admin.'); return; } tryAdmin(() => DB.ban(uid, nameOf(uid), $('#breason').value.trim()), nameOf(uid) + ' is muted.'); },
   'adm-unban': a => tryAdmin(() => DB.unban(a.dataset.id), 'Player unmuted.'),
-  'chat-del': a => tryAdmin(() => DB.delChat(a.dataset.id))
+  'chat-del': a => tryAdmin(() => DB.delChat(a.dataset.id)),
+  'theme': () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')
 };
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-act]');
