@@ -210,7 +210,7 @@ button.ach{font:inherit;color:inherit;text-align:left;border:0;width:100%}
 .cm .t{overflow-wrap:anywhere;font-weight:600}
 .cm .n{font-size:12px;color:var(--mute)}
 #toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:99px;font-weight:800;font-size:14px;z-index:40;max-width:90vw;text-align:center;pointer-events:none}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){*:not(.tank):not(.tank *){animation:none!important;transition:none!important}}
 
 /* profile page: header card, titled panels, tables, two columns on wide screens */
 .avc.xxl{width:104px;height:104px;border-radius:18px;padding:16px 12px}
@@ -387,7 +387,6 @@ nav button.on{background:rgba(255,255,255,.92);color:#2b3b9c;text-shadow:none}
 .tbub{position:absolute;bottom:18px;width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.35);box-shadow:inset 0 0 0 1px rgba(255,255,255,.6);animation:rise 6s ease-in infinite}
 .tbub.b1{left:18%}.tbub.b2{left:52%;animation-delay:-2s;width:6px;height:6px}.tbub.b3{left:80%;animation-delay:-4s}
 @keyframes rise{0%{transform:translateY(0);opacity:0}15%{opacity:1}100%{transform:translateY(-150px);opacity:0}}
-@media (prefers-reduced-motion:reduce){.tf,.tf .tfi,.tbub{animation:none}.tf{left:calc(10% + var(--y))}}
 .fr-bronze{box-shadow:0 0 0 3px #cd7f32,0 0 0 5px rgba(205,127,50,.3)}
 .fr-silver{box-shadow:0 0 0 3px #c4ccd6,0 0 0 5px rgba(196,204,214,.35)}
 .fr-gold{box-shadow:0 0 0 3px #ffc61a,0 0 0 5px rgba(255,198,26,.4),0 0 12px rgba(255,198,26,.5)}
