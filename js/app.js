@@ -2,6 +2,16 @@
 'use strict';
 
 const $ = s => document.querySelector(s);
+const withTimeout = (p, ms, fallback) => Promise.race([p, new Promise(r => setTimeout(() => r(fallback), ms))]);
+function bootError(msg) { const m = $('#bootmsg'); if (m && !$('#boot').hidden) m.textContent = msg; }
+window.addEventListener('error', e => bootError('Error: ' + e.message));
+window.addEventListener('unhandledrejection', e => bootError('Error: ' + ((e.reason && e.reason.message) || e.reason)));
+/* Some files are newer than others (for example index.html was not replaced). Say which ones, instead of failing silently. */
+const STALE = [];
+if (window.__INDEX_V !== 3) STALE.push('index.html');
+if (typeof FX === 'undefined') { STALE.push('js/fx.js'); window.FX = new Proxy({}, { get: (t, k) => (k === 'cfg' ? t.cfg : () => {}), set: (t, k, v) => { t[k] = v; return true; } }); }
+if (typeof ENCH === 'undefined' || typeof speciesSVG === 'undefined') STALE.push('js/data.js');
+setTimeout(() => { const m = $('#bootmsg'); if (m && !$('#boot').hidden && /Connecting/.test(m.textContent)) m.textContent = 'Still connecting... If this does not change, replace ALL the game files on GitHub with the newest versions, wait a minute, then refresh with Ctrl+Shift+R.'; }, 15000);
 let S = null;               // this player's save (private)
 let ONLINE = false;         // true when the shared database is usable
 let tab = 'fish', socialTab = 'feed', psort = 'species';
@@ -78,21 +88,19 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; 
 
 /* ---------- boot, create profile ---------- */
 let AV = null;   // avatar being edited: { av, root }
-const withTimeout = (p, ms, fallback) => Promise.race([p, new Promise(r => setTimeout(() => r(fallback), ms))]);
-function bootError(msg) { const m = $('#bootmsg'); if (m && !$('#boot').hidden) m.textContent = msg; }
-window.addEventListener('error', e => bootError('Error: ' + e.message));
-window.addEventListener('unhandledrejection', e => bootError('Error: ' + ((e.reason && e.reason.message) || e.reason)));
 async function boot() {
   $('#bootfish').innerHTML = fishSVG('#ff8a3d');
   try {
     if (typeof DB === 'undefined') throw new Error('The database file did not load. Check the script lines at the bottom of index.html.');
+    if (!DB.subTrades) STALE.push('js/db.' + (DB.acct && DB.acct.mode === 'claude' ? 'claude' : 'firebase') + '.js');
+    if (STALE.length) { bootError('These files are older than the rest: ' + STALE.join(', ') + '. Upload the newest copy of each to GitHub (replace the old one), wait a minute, then refresh with Ctrl+Shift+R.'); return; }
     const ready = await withTimeout(DB.init().then(() => true), 12000, false);
     if (!ready) { DB.online = false; DB.why = 'The game server did not answer in time, so you are playing offline on this device.'; }
     if (DB.needsAuth) { showAuth(); return; }
     let saved = await withTimeout(DB.loadSave(), 8000, undefined);
     if (saved === undefined) {            // never create a new profile over a save we could not read
       DB.online = false; DB.why = 'Could not load your online save in time. Playing offline so nothing is overwritten.';
-      saved = await DB.loadSave();
+      saved = await withTimeout(DB.loadSave(), 5000, null);
     }
     ONLINE = DB.online;
     if (saved) { S = migrate(saved); startGame(); } else showCreate();
