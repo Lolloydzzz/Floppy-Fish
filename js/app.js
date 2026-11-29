@@ -5,16 +5,28 @@ const $ = s => document.querySelector(s);
 let S = null;               // this player's save (private)
 let ONLINE = false;         // true when the shared database is usable
 let tab = 'fish', socialTab = 'feed', psort = 'species';
-const NET = { players: {}, posts: [], comments: [], reacts: [], chat: [], auctions: [], visits: [], chatInit: false, seenChat: 0, admins: {}, bans: [], announcements: [], myBan: null };
+const NET = { players: {}, posts: [], comments: [], reacts: [], chat: [], auctions: [], visits: [], chatInit: false, seenChat: 0, friends: {}, sent: {}, reqs: [], presence: {}, dmLast: {}, dm: [], trades: [], admins: {}, bans: [], announcements: [], myBan: null };
 const isAdmin = () => !!(DB.uid && NET.admins[DB.uid]);
 const muted = () => { if (NET.myBan) { toast('An admin has muted your account, so you cannot do that.'); return true; } return false; };
 
+const setOf = () => Object.assign({ sound: true, vol: 70, haptic: true, toast: true }, S && S.set);
+FX.cfg = setOf;
+/* enchants and prestige stars change how the rod, boat and sales behave */
+const EN = id => (S.ench && S.ench[id]) || 0;
+const stars = () => (S && S.pres) || 0;
+const luckBonus = () => EN('lucky') * .2 + stars() * .12;
+const speedMul = () => (1 + EN('swift') * .06) * (1 + stars() * .04);
+const zoneBonus = () => EN('steady') * .012;
+const bagCap = () => curBoat().cap + EN('hold') * 2;
+const valueMul = () => (1 + EN('market') * .04) * (1 + stars() * .10);
+const myLevel = () => anglerLevel(myPublic().stats).lvl;
 const curLoc = () => LOCS.filter(l => l.id === S.loc)[0];
 const curRod = () => RODS[S.rod];
 const curBoat = () => BOATS[S.boat];
 const nameOf = uid => (NET.players[uid] && NET.players[uid].name) || 'Angler';
 const avOf = uid => (NET.players[uid] && NET.players[uid].av) || { k: 'fish', col: '#8fb8c9', acc: 'none' };
-const ava = (av, cls) => '<div class="avc ' + (cls || '') + '">' + avatarSVG(av) + '</div>';
+const frCls = av => av && av.fr && av.fr !== 'none' ? ' fr-' + av.fr : '';
+const ava = (av, cls) => '<div class="avc ' + (cls || '') + frCls(av) + '">' + avatarSVG(av) + '</div>';
 const whoBtn = uid => '<button type="button" class="link" data-act="profile" data-id="' + esc(uid) + '">' + esc(nameOf(uid)) + (uid === DB.uid ? ' (you)' : '') + '</button>' + (NET.admins[uid] ? '<span class="pill adm">Admin</span>' : '');
 
 /* ---------- save shape ---------- */
@@ -22,7 +34,7 @@ function newSave(name, av) {
   return {
     v: 2, coins: 0, rod: 0, boat: 0, loc: 'pond', bait: {}, baitEq: 'none', bag: [], book: {},
     st: { caught: 0, earned: 0, baitUsed: 0, won: 0, sold: 0, posts: 0, chats: 0, sailed: { pond: 1 } },
-    ach: {}, seenMail: [], vc: {},
+    ach: {}, seenMail: [], seenEv: [], dmSeen: {}, vc: {}, notifs: [], ench: {}, pres: 0, aq: { bg: 'pond', decor: [], ownBg: ['pond', 'reef'], ownDecor: [] }, set: { sound: true, vol: 70, haptic: true, toast: true },
     pub: { name, bio: '', av, show: [], dispAch: [], joined: Date.now() }
   };
 }
@@ -36,7 +48,8 @@ function migrate(s) {
 function myPublic() {
   const c = ctxOf(S);
   return { name: S.pub.name, bio: S.pub.bio, av: S.pub.av, show: S.pub.show, dispAch: S.pub.dispAch, ach: Object.keys(S.ach), joined: S.pub.joined,
-    stats: { caught: S.st.caught, species: c.sp, earned: S.st.earned, boat: S.boat, rod: S.rod } };
+    stats: { caught: S.st.caught, species: c.sp, earned: S.st.earned, boat: S.boat, rod: S.rod, stars: S.pres || 0 },
+    aq: { bg: S.aq.bg, decor: S.aq.decor.slice() } };
 }
 let pubTimer = 0;
 function persist() { DB.save(S); clearTimeout(pubTimer); pubTimer = setTimeout(syncPub, 2500); }
@@ -45,9 +58,21 @@ function syncPub() { if (ONLINE && S) DB.publishProfile(myPublic()); }
 function checkAch() {
   const c = ctxOf(S), got = [];
   ACHS.forEach(a => { if (!S.ach[a.id] && a.ck(S, c)) { S.ach[a.id] = Date.now(); got.push(a.n); } });
-  if (got.length) { toast('Achievement: ' + got.join(', ')); persist(); }
+  if (got.length) { notify('ach', 'Achievement: ' + got.join(', '), { sound: 'ach' }); persist(); }
 }
 
+/* notifications: kept in the save (newest first), shown as a pop-up and listed under the bell */
+const NKIND = { friend: 'Friends', trade: 'Trade', auction: 'Auction', outbid: 'Auction', won: 'Auction', gift: 'Gift', comment: 'Post', heart: 'Post', ach: 'Achievement', info: 'Info' };
+function notify(k, text, o) {
+  o = o || {};
+  S.notifs.unshift(Object.assign({ id: Math.random().toString(36).slice(2, 9), t: Date.now(), k, text: String(text).slice(0, 200), read: false }, o.data || {}));
+  if (S.notifs.length > 60) S.notifs.length = 60;
+  if (setOf().toast !== false) toast(text);
+  FX.play(o.sound || 'note');
+  if ($('#bellN')) renderBell();
+}
+const unreadN = () => S ? S.notifs.filter(n => !n.read).length : 0;
+function renderBell() { const n = unreadN(), b = $('#bellN'); b.hidden = !n; b.textContent = n > 9 ? '9+' : n; }
 let toastT;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2600); }
 
@@ -146,14 +171,21 @@ $('#createForm').addEventListener('submit', e => {
   startGame();
 });
 
+/* what is locked: returns the requirement text, or '' when it is free or already earned */
+function lockedWhy(id) {
+  const u = UNLOCKS[id]; if (!u) return '';
+  if (!S) return u.t;
+  return u.ck(S, ctxOf(S), myLevel()) ? '' : u.t;
+}
 function renderPicker() {
   const root = AV.root, av = AV.av;
-  root.querySelector('[data-avprev]').innerHTML = avatarSVG(av);
+  const prev = root.querySelector('[data-avprev]'); prev.innerHTML = avatarSVG(av); prev.className = 'avprev' + frCls(av);
   const species = S ? Object.keys(S.book).filter(id => FISH[id]) : [];
+  const lockBtn = (act, id, name, on) => { const w = lockedWhy(id); return '<button type="button" class="opt' + (on ? ' on' : '') + (w ? ' locked' : '') + '"' + (w ? ' disabled title="' + esc(w) + '"' : '') + ' data-act="' + act + '" data-v="' + id + '">' + name + (w ? '<small>' + esc(w) + '</small>' : '') + '</button>'; };
   let h = '<div class="pick"><div><small>Colour</small><div class="row2">' +
     SWATCH.map(c => '<button type="button" class="sw' + (av.k === 'fish' && av.col === c ? ' on' : '') + '" style="background:' + c + '" data-act="av-col" data-v="' + c + '" aria-label="Colour ' + c + '"></button>').join('') + '</div></div>' +
-    '<div><small>Accessory</small><div class="row2">' +
-    ACCS.map(a => '<button type="button" class="opt' + (av.acc === a[0] ? ' on' : '') + '" data-act="av-acc" data-v="' + a[0] + '">' + a[1] + '</button>').join('') + '</div></div>';
+    '<div><small>Accessory</small><div class="row2">' + ACCS.map(a => lockBtn('av-acc', a[0], a[1], av.acc === a[0])).join('') + '</div></div>';
+  if (S) h += '<div><small>Frame</small><div class="row2">' + FRAMES.map(f => lockBtn('av-fr', f[0], f[1], (av.fr || 'none') === f[0])).join('') + '</div></div>';
   if (species.length) {
     h += '<div><small>Or use a fish you caught</small><div class="row2">' +
       species.map(id => '<button type="button" class="opt' + (av.k === 'catch' && av.fid === id ? ' on' : '') + '" data-act="av-catch" data-v="' + id + '">' + esc(FISH[id].name) + '</button>').join('') + '</div></div>';
@@ -175,10 +207,11 @@ const DIRTY = new Set(); let raf = 0;
 function dirty(k) { DIRTY.add(k); if (!raf) raf = requestAnimationFrame(flush); }
 function flush() {
   raf = 0; const d = new Set(DIRTY); DIRTY.clear();
-  if (d.has('players')) ['feed', 'chat', 'market', 'people', 'me', 'pv', 'comments', 'admin'].forEach(k => d.add(k));
+  if (d.has('players')) ['feed', 'chat', 'market', 'people', 'me', 'pv', 'comments', 'admin', 'friends'].forEach(k => d.add(k));
   if (d.has('feed') && tab === 'social' && socialTab === 'feed') renderFeed();
   if (d.has('chat')) renderChat();
   if (d.has('people') && tab === 'social' && socialTab === 'people') renderPeople();
+  if (d.has('friends')) { if (tab === 'social' && socialTab === 'friends') renderFriends(); if (PV) renderPV(); if (tab === 'me') renderMe(); }
   if (d.has('market') && tab === 'market') renderMarket();
   if (d.has('me') && tab === 'me') renderMe();
   if (d.has('pv') && PV) renderPV();
@@ -201,6 +234,20 @@ function subscribe() {
   });
   DB.subMyBan(b => { NET.myBan = b; renderBan(); dirty('me'); });
   DB.subAnnouncements(l => { NET.announcements = l; renderAnnounce(); dirty('admin'); });
+  DB.subFriends(l => { NET.friends = {}; l.forEach(f => { NET.friends[f.id] = f.t || 1; }); syncDMSubs(); renderSocDot(); dirty('friends'); });
+  DB.subSent(l => { NET.sent = {}; l.forEach(f => { NET.sent[f.id] = 1; }); dirty('friends'); });
+  DB.subReqs(l => {
+    NET.reqs = l;
+    l.forEach(r => seenEv('rq:' + r.id, () => notify('friend', nameOf(r.id) + ' sent you a friend request.', { sound: 'ach' })));
+    renderSocDot(); dirty('friends');
+  });
+  DB.subPresence(l => { NET.presence = {}; l.forEach(p => { NET.presence[p.id] = p.t; }); dirty('friends'); dirty('people'); });
+  DB.subTrades(l => {
+    NET.trades = l.sort((a, b) => b.t - a.t);
+    incoming().forEach(t => seenEv('tr:' + t.id, () => notify('trade', nameOf(t.from) + ' offered you a ' + ((FISH[t.fish.fid] || {}).name || 'fish') + '.', { sound: 'ach' })));
+    renderSocDot(); dirty('friends');
+  });
+  DB.beat(); if (!window._beat) window._beat = setInterval(() => DB.beat(), 60000);
 }
 let bansSub = null;
 /* banner for the newest announcement, and the notice shown to a muted player */
@@ -241,13 +288,17 @@ async function drainMail() {
 function applyMail(m) {
   if (m.type === 'coins') {
     S.coins += m.amt;
-    if (m.why === 'sale') { S.st.sold++; S.st.earned += m.amt; toast('Your fish sold at auction for ' + m.amt.toLocaleString() + ' coins.'); }
-    else if (m.why === 'gift') toast('An admin sent you ' + m.amt.toLocaleString() + ' coins.');
-    else toast('You were outbid. ' + m.amt.toLocaleString() + ' coins refunded.');
+    if (m.why === 'sale') { S.st.sold++; S.st.earned += m.amt; notify('auction', 'Your fish sold at auction for ' + m.amt.toLocaleString() + ' coins.', { sound: 'coin' }); }
+    else if (m.why === 'trade') { S.st.earned += m.amt; notify('trade', 'Trade complete: you received ' + m.amt.toLocaleString() + ' coins.', { sound: 'coin' }); }
+    else if (m.why === 'gift') notify('gift', 'An admin sent you ' + m.amt.toLocaleString() + ' coins.', { sound: 'coin' });
+    else notify('outbid', 'You were outbid. ' + m.amt.toLocaleString() + ' coins refunded.');
   } else if (m.type === 'fish' && m.fish && FISH[m.fish.fid]) {
     S.bag.push({ fid: m.fish.fid, size: m.fish.size, value: m.fish.value });
-    if (m.why === 'won') { S.st.won++; toast('You won the auction! ' + FISH[m.fish.fid].name + ' is in your bag.'); }
-    else toast('Your ' + FISH[m.fish.fid].name + ' is back in your bag.');
+    if (m.why === 'won') { S.st.won++; notify('won', 'You won the auction! ' + FISH[m.fish.fid].name + ' is in your bag.', { sound: 'ach' }); }
+    else if (m.why === 'trade') notify('trade', 'Trade complete: ' + FISH[m.fish.fid].name + ' is in your bag.', { sound: 'ach' });
+    else notify('auction', 'Your ' + FISH[m.fish.fid].name + ' is back in your bag.');
+  } else if (m.type === 'note' && typeof m.text === 'string') {
+    notify(NKIND[m.kind] ? m.kind : 'info', m.text.slice(0, 140), { data: { from: m.from || '', post: m.post || '' } });
   }
   checkAch();
 }
@@ -299,41 +350,68 @@ function renderAll() {
 const SUN = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></g></svg>';
 const MOON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z" fill="currentColor"/></svg>';
 function paintTheme() {
-  const dark = document.documentElement.dataset.theme === 'dark', b = $('#themeBtn');
-  if (b) { b.innerHTML = dark ? SUN : MOON; b.title = dark ? 'Switch to light mode' : 'Switch to dark mode'; }
+  /* the theme buttons live in Settings; nothing to paint here */
 }
+const themePref = () => { try { return localStorage.getItem('ff2.theme') || 'auto'; } catch (e) { return 'auto'; } };
 function setTheme(t) {
-  document.documentElement.dataset.theme = t;
-  try { localStorage.setItem('ff2.theme', t); } catch (e) { /* storage blocked */ }
+  try { if (t === 'auto') localStorage.removeItem('ff2.theme'); else localStorage.setItem('ff2.theme', t); } catch (e) { /* storage blocked */ }
+  document.documentElement.dataset.theme = t === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t;
   paintTheme();
 }
-paintTheme();
 function renderHead() {
-  $('#topav').innerHTML = avatarSVG(S.pub.av);
+  $('#topav').innerHTML = avatarSVG(S.pub.av); $('#topav').className = 'avc' + frCls(S.pub.av);
   $('#pn').textContent = S.pub.name;
   let lv = 1; try { lv = anglerLevel(S.pub.stats || { caught: S.st.caught, species: 0, earned: S.st.earned }).lvl; } catch (e) { /* keep level 1 */ }
   $('#locline').textContent = 'Level ' + lv + ' · ' + curLoc().n + ' · ' + curBoat().n;
   $('#coins').innerHTML = coinsHTML(S.coins);
   $('#bagdot').hidden = !S.bag.length; $('#bagdot').textContent = S.bag.length;
+  renderBell();
 }
 const offlineCard = what => '<div class="card"><h3>' + what + ' needs an online profile</h3><p class="muted" style="margin-top:6px">' + esc(DB.why || '') + '</p></div>';
 
-/* ---------- bag ---------- */
+/* ---------- search and filters (Bag and Auction) ---------- */
+const FLT = { bag: { q: '', r: 'all', s: 'new' }, auc: { q: '', r: 'all', f: 'all', s: 'end' } };
+function keepFocus(fn) {
+  const a = document.activeElement, id = a && a.id, ss = a && a.selectionStart, se = a && a.selectionEnd;
+  fn();
+  if (id) { const n = document.getElementById(id); if (n && n !== document.activeElement) { n.focus(); try { n.setSelectionRange(ss, se); } catch (e) { /* not a text box */ } } }
+}
+const setHTML = (el, html) => keepFocus(() => { el.innerHTML = html; });
+const optsHTML = (list, v) => list.map(o => '<option value="' + o[0] + '"' + (o[0] === v ? ' selected' : '') + '>' + o[1] + '</option>').join('');
+const RAREOPTS = [['all', 'All rarities'], ['0', 'Common'], ['1', 'Uncommon'], ['2', 'Rare'], ['3', 'Legendary'], ['4', 'Mythical']];
+const PAGE = { bag: 10, auc: 6 };
+
+function bagItems() {
+  const F = FLT.bag, q = F.q.trim().toLowerCase();
+  let list = S.bag.map((f, i) => ({ f, i, d: FISH[f.fid] })).filter(x => x.d);
+  if (q) list = list.filter(x => x.d.name.toLowerCase().includes(q) || RN[x.d.r].toLowerCase().includes(q) || LOCS.some(L => L.id === x.d.loc && L.n.toLowerCase().includes(q)));
+  if (F.r !== 'all') list = list.filter(x => x.d.r === +F.r);
+  const by = { new: (a, b) => b.i - a.i, old: (a, b) => a.i - b.i, value: (a, b) => b.f.value - a.f.value, size: (a, b) => b.f.size - a.f.size, rarity: (a, b) => b.d.r - a.d.r || b.f.value - a.f.value, name: (a, b) => a.d.name.localeCompare(b.d.name) };
+  return list.sort(by[F.s] || by.new);
+}
 function renderBag() {
-  const cap = curBoat().cap, n = S.bag.length, total = S.bag.reduce((s, f) => s + f.value, 0);
+  const cap = bagCap(), n = S.bag.length, total = S.bag.reduce((s, f) => s + f.value, 0), F = FLT.bag;
   let h = '<div class="h"><h2>Bag</h2><span class="muted">' + n + ' / ' + cap + ' fish</span></div><div class="cap"><i style="width:' + Math.min(100, n / cap * 100) + '%"></i></div>';
   if (!n) h += '<div class="card muted">Your bag is empty. Keep a fish after a catch and it shows up here. A bigger boat holds more.</div>';
   else {
-    h += '<button class="btn primary" type="button" data-act="sellall">Sell all for ' + coinsHTML(total) + '</button><div class="list">';
-    S.bag.forEach((f, i) => {
-      const d = FISH[f.fid];
+    const items = bagItems(), open = !!MORE.bag, shown = open ? items : items.slice(0, PAGE.bag), filtered = items.length !== n;
+    h += '<button class="btn primary" type="button" data-act="sellall">Sell all for ' + coinsHTML(total) + '</button>';
+    h += '<div class="fbar"><input type="search" id="bagq" data-flt="bag.q" placeholder="Search your fish" aria-label="Search your fish" value="' + esc(F.q) + '">' +
+      '<select data-flt="bag.r" aria-label="Filter by rarity">' + optsHTML(RAREOPTS, F.r) + '</select>' +
+      '<select data-flt="bag.s" aria-label="Sort fish">' + optsHTML([['new', 'Newest'], ['old', 'Oldest'], ['value', 'Most valuable'], ['size', 'Biggest'], ['rarity', 'Rarest'], ['name', 'A to Z']], F.s) + '</select></div>';
+    if (filtered && items.length) h += '<button class="btn sm" type="button" data-act="sellshown">Sell these ' + items.length + ' for ' + coinsHTML(items.reduce((s, x) => s + x.f.value, 0)) + '</button>';
+    h += '<div class="list">';
+    if (!items.length) h += '<div class="card muted">No fish match that search.</div>';
+    shown.forEach(x => {
+      const f = x.f, d = x.d;
       h += '<div class="row"><div class="pic">' + fishPic(d) + '</div><div class="info"><b>' + esc(d.name) + '</b><span><span class="pill r' + d.r + '">' + RN[d.r] + '</span> ' + fmtSize(f.size) + '</span></div>' +
-        '<div class="stack" style="gap:6px"><button class="btn" type="button" data-act="sell" data-id="' + i + '">' + coinsHTML(f.value) + '</button>' +
-        (ONLINE ? '<button class="btn sm" type="button" data-act="auc-new" data-id="' + i + '">Auction</button>' : '') + '</div></div>';
+        '<div class="stack" style="gap:6px"><button class="btn" type="button" data-act="sell" data-id="' + x.i + '">' + coinsHTML(f.value) + '</button>' +
+        (ONLINE ? '<button class="btn sm" type="button" data-act="auc-new" data-id="' + x.i + '">Auction</button>' : '') + '</div></div>';
     });
     h += '</div>';
+    if (items.length > PAGE.bag) h += moreBtn('bag', items.length - PAGE.bag, open);
   }
-  $('#bagView').innerHTML = h;
+  setHTML($('#bagView'), h);
 }
 
 /* ---------- shop ---------- */
@@ -354,27 +432,116 @@ function renderShop() {
   RODS.forEach((_, i) => { h += upgradeRow('rod', RODS, i, S.rod); });
   h += '</div><div class="h"><h2>Boats</h2><span class="muted">Bag space and new waters</span></div><div class="list">';
   BOATS.forEach((_, i) => { h += upgradeRow('boat', BOATS, i, S.boat); });
-  h += '</div><div class="h"><h2>Bait</h2><span class="muted">Used up one per cast</span></div><div class="list">';
+  h += '</div>' + enchantHTML() + '<div class="h"><h2>Bait</h2><span class="muted">Used up one per cast</span></div><div class="list">';
   BAITS.forEach(b => {
     h += '<div class="row"><div class="pic">' + baitSVG(b.id) + '</div>' +
       '<div class="info"><b>' + esc(b.n) + '</b><span>' + esc(b.d) + '</span><div class="stat"><span>You have ' + (S.bait[b.id] || 0) + '</span></div></div>' +
       '<div class="stack" style="gap:6px"><button class="btn primary sm" type="button" data-act="buybait" data-id="' + b.id + '" data-n="5"' + (S.coins < b.p * 5 ? ' disabled' : '') + '>5 for ' + coinsHTML(b.p * 5) + '</button>' +
       '<button class="btn sm" type="button" data-act="buybait" data-id="' + b.id + '" data-n="1"' + (S.coins < b.p ? ' disabled' : '') + '>1 for ' + coinsHTML(b.p) + '</button></div></div>';
   });
-  $('#shopView').innerHTML = h + '</div><div class="hint">Rods and boats unlock in order. Sell fish to afford the next one.</div>';
+  $('#shopView').innerHTML = h + '</div><div class="hint">Rods and boats unlock in order. Sell fish to afford the next one.</div>' + prestigeHTML();
 }
+
+/* ---------- enchants, boat refits and prestige ---------- */
+function enchantRow(e) {
+  const lv = EN(e.id), cap = Math.min(ENCH_MAX, (e.kind === 'rod' ? S.rod : S.boat) + 1), cost = enchCost(e, lv);
+  let btn;
+  if (lv >= ENCH_MAX) btn = '<button class="btn" disabled type="button">Maxed</button>';
+  else if (lv >= cap) btn = '<button class="btn" disabled type="button">Needs a better ' + (e.kind === 'rod' ? 'rod' : 'boat') + '</button>';
+  else btn = '<button class="btn primary" type="button" data-act="ench-buy" data-id="' + e.id + '"' + (S.coins < cost ? ' disabled' : '') + '>' + coinsHTML(cost) + '</button>';
+  const pips = '<div class="pips2" aria-label="Level ' + lv + ' of ' + ENCH_MAX + '">' + Array.from({ length: ENCH_MAX }, (_, i) => '<i class="' + (i < lv ? 'on' : i < cap ? 'open' : '') + '"></i>').join('') + '</div>';
+  return '<div class="row"><div class="pic">' + enchSVG(e.id) + '</div><div class="info"><b>' + esc(e.n) + '</b><span>' + esc(e.d) + '</span>' + pips + '</div>' + btn + '</div>';
+}
+function enchantHTML() {
+  return '<div class="h"><h2>Enchants</h2><span class="muted">Better rod, more levels</span></div><div class="list">' + ENCH.filter(e => e.kind === 'rod').map(enchantRow).join('') + '</div>' +
+    '<div class="h"><h2>Boat refits</h2><span class="muted">Better boat, more levels</span></div><div class="list">' + ENCH.filter(e => e.kind === 'boat').map(enchantRow).join('') + '</div>';
+}
+const needSp = () => 12 + 3 * stars();
+function prestigeReqs() {
+  return [['Own the ' + RODS[RODS.length - 1].n, S.rod >= RODS.length - 1], ['Own the ' + BOATS[BOATS.length - 1].n, S.boat >= BOATS.length - 1],
+    ['Discover ' + needSp() + ' species', ctxOf(S).sp >= needSp()], ['Empty bag (sell or auction your fish first)', !S.bag.length]];
+}
+function prestigeHTML() {
+  const st = stars(), reqs = prestigeReqs(), ready = reqs.every(r => r[1]);
+  return '<section class="panel" style="margin-top:14px"><div class="ph2"><h3>Prestige ' + (st ? '★ ' + st : '') + '</h3></div>' +
+    '<p class="muted">Start over with permanent bonuses. You keep your Collection, achievements, display case, aquarium and records. Each star gives <b>+10% sale value</b>, <b>+12% rare luck</b> and <b>+4% bite speed</b>.</p>' +
+    '<ul class="reqs">' + reqs.map(r => '<li class="' + (r[1] ? 'ok' : '') + '">' + (r[1] ? 'Done: ' : 'Not yet: ') + esc(r[0]) + '</li>').join('') + '</ul>' +
+    '<p class="muted" style="font-size:13px">You lose: coins, rod, boat, enchants, bait, and you start at Lily Pond with ' + (200 * (st + 1)) + ' coins.</p>' +
+    '<button class="btn primary" type="button" data-act="prestige-open"' + (ready ? '' : ' disabled') + '>Rebirth for star ' + (st + 1) + '</button></section>';
+}
+function openPrestige() {
+  openModal('Rebirth', '<p>Rebirth for <b>star ' + (stars() + 1) + '</b>? You will lose your coins, rod, boat, enchants and bait, and start again at Lily Pond with ' + (200 * (stars() + 1)) + ' coins. The bonuses are permanent.</p>' +
+    '<button class="btn primary big" type="button" data-act="prestige-go">Yes, rebirth</button>');
+}
+function doPrestige() {
+  if (!prestigeReqs().every(r => r[1])) { closeModal(); return; }
+  if (phase === 'waiting') abortCast('');
+  S.pres = stars() + 1; S.coins = 200 * S.pres; S.rod = 0; S.boat = 0; S.loc = 'pond'; S.bait = {}; S.baitEq = 'none'; S.ench = {}; status = '';
+  checkAch(); persist(); syncPub(); closeModal(); FX.play('rare'); toast('Reborn! You now have ' + S.pres + (S.pres === 1 ? ' star.' : ' stars.')); showTab('fish', true);
+}
+
+/* ---------- aquarium ---------- */
+function tankHTML(aq, show) {
+  aq = aq || { bg: 'pond', decor: [] };
+  const bg = BG[aq.bg] || BG.pond, fish = (show || []).filter(f => FISH[f.fid]).slice(0, 6), slots = [6, 22, 38, 54, 70, 86];
+  const ys = [10, 30, 50, 20, 40, 58];
+  let h = '<div class="tank" style="--ta:' + bg.a + ';--tb:' + bg.b + ';--ts:' + bg.s + '" role="img" aria-label="Aquarium with ' + fish.length + ' fish">';
+  h += '<i class="tbub b1"></i><i class="tbub b2"></i><i class="tbub b3"></i>';
+  fish.forEach((f, i) => { h += '<div class="tf" style="--y:' + ys[i] + '%;--d:' + (16 + i * 3) + 's;--dl:-' + (i * 4.3).toFixed(1) + 's"><div class="tfi">' + fishPic(FISH[f.fid]) + '</div></div>'; });
+  (aq.decor || []).filter(id => DEC[id]).slice(0, 6).forEach((id, i) => { h += '<div class="td" style="left:' + slots[i] + '%">' + decorSVG(id) + '</div>'; });
+  h += '<div class="tsand"></div></div>';
+  if (!fish.length) h += '<p class="muted" style="margin-top:8px">No fish yet. Add fish to the Display Case and they swim here.</p>';
+  return h;
+}
+let AQM = false;
+function openAquarium() { AQM = true; openModal('Aquarium', '<div id="aqBody"></div>'); renderAquarium(); }
+function renderAquarium() {
+  const el = $('#aqBody'); if (!el) return;
+  const aq = S.aq;
+  let h = tankHTML(aq, S.pub.show);
+  h += '<section class="panel" style="margin-top:12px"><div class="ph2"><h3>Background</h3></div><div class="row2">' + BGS.map(b => {
+    const own = aq.ownBg.includes(b.id);
+    return '<button type="button" class="opt' + (aq.bg === b.id ? ' on' : '') + '" data-act="aq-bg" data-id="' + b.id + '"' + (!own && S.coins < b.p ? ' disabled' : '') + '>' + esc(b.n) + (own ? '' : '<small>' + b.p.toLocaleString() + ' coins</small>') + '</button>';
+  }).join('') + '</div></section>';
+  h += '<section class="panel"><div class="ph2"><h3>Decorations</h3><span class="muted">' + aq.decor.length + ' / 6 placed</span></div><div class="list">' + DECOR.map(d => {
+    const own = aq.ownDecor.includes(d.id), placed = aq.decor.includes(d.id);
+    let btn;
+    if (!own) btn = '<button class="btn primary sm" type="button" data-act="aq-decor" data-id="' + d.id + '"' + (S.coins < d.p ? ' disabled' : '') + '>' + coinsHTML(d.p) + '</button>';
+    else btn = '<button class="btn sm' + (placed ? '' : ' primary') + '" type="button" data-act="aq-decor" data-id="' + d.id + '">' + (placed ? 'Remove' : 'Place') + '</button>';
+    return '<div class="row"><div class="pic decpic">' + decorSVG(d.id) + '</div><div class="info"><b>' + esc(d.n) + '</b><span>' + (own ? (placed ? 'In your tank' : 'Owned') : 'Not owned') + '</span></div>' + btn + '</div>';
+  }).join('') + '</div></section>';
+  el.innerHTML = h;
+}
+function aqChanged() { checkAch(); persist(); syncPub(); renderHead(); renderAquarium(); }
 
 /* ---------- auction house ---------- */
 function renderMarket() {
   const el = $('#marketView');
   if (!ONLINE) { el.innerHTML = offlineCard('The auction house'); return; }
-  const now = Date.now();
-  const open = NET.auctions.filter(a => a.status === 'open' && a.endsAt > now && a.fish && FISH[a.fish.fid]).sort((a, b) => a.endsAt - b.endsAt);
+  const now = Date.now(), F = FLT.auc, q = F.q.trim().toLowerCase();
+  let open = NET.auctions.filter(a => a.status === 'open' && a.endsAt > now && a.fish && FISH[a.fish.fid]);
+  const total = open.length;
+  if (q) open = open.filter(a => FISH[a.fish.fid].name.toLowerCase().includes(q) || nameOf(a.seller).toLowerCase().includes(q));
+  if (F.r !== 'all') open = open.filter(a => FISH[a.fish.fid].r === +F.r);
+  if (F.f === 'mine') open = open.filter(a => a.seller === DB.uid);
+  else if (F.f === 'bids') open = open.filter(a => a.bidder === DB.uid);
+  else if (F.f === 'soon') open = open.filter(a => a.endsAt - now < 3600000);
+  const price = a => a.bids ? a.bid : a.start;
+  const by = { end: (a, b) => a.endsAt - b.endsAt, low: (a, b) => price(a) - price(b), high: (a, b) => price(b) - price(a), rarity: (a, b) => FISH[b.fish.fid].r - FISH[a.fish.fid].r };
+  open.sort(by[F.s] || by.end);
   const hist = NET.auctions.filter(a => (a.status !== 'open' || a.endsAt <= now) && a.fish && FISH[a.fish.fid] && (a.seller === DB.uid || a.bidder === DB.uid)).slice(0, 10);
+  const more = !!MORE.auc, shown = more ? open : open.slice(0, PAGE.auc);
   let h = '<div class="h"><h2>Auction House</h2><span class="muted">5% seller fee</span></div>';
-  h += open.length ? open.map(aucCard).join('') : '<div class="card muted">No fish for sale right now. List one from your Bag.</div>';
+  if (total) h += '<div class="fbar"><input type="search" id="aucq" data-flt="auc.q" placeholder="Search fish or sellers" aria-label="Search auctions" value="' + esc(F.q) + '">' +
+    '<select data-flt="auc.r" aria-label="Filter by rarity">' + optsHTML(RAREOPTS, F.r) + '</select>' +
+    '<select data-flt="auc.f" aria-label="Show">' + optsHTML([['all', 'All auctions'], ['soon', 'Ending within 1 hour'], ['bids', 'Where I lead'], ['mine', 'My listings']], F.f) + '</select>' +
+    '<select data-flt="auc.s" aria-label="Sort auctions">' + optsHTML([['end', 'Ending soonest'], ['low', 'Lowest price'], ['high', 'Highest price'], ['rarity', 'Rarest']], F.s) + '</select></div>';
+  if (!total) h += '<div class="card muted">No fish for sale right now. List one from your Bag.</div>';
+  else if (!open.length) h += '<div class="card muted">No auctions match those filters.</div>';
+  else h += shown.map(aucCard).join('');
+  if (open.length > PAGE.auc) h += moreBtn('auc', open.length - PAGE.auc, more);
   if (hist.length) h += '<div class="h"><h3>Your recent auctions</h3></div>' + hist.map(histRow).join('');
-  el.innerHTML = h;
+  setHTML(el, h);
 }
 function aucCard(a) {
   const f = FISH[a.fish.fid], min = DB.minBid(a), mine = a.seller === DB.uid, lead = a.bidder === DB.uid;
@@ -436,10 +603,11 @@ function renderSocial() {
   $('#seg').hidden = !ONLINE;
   let off = $('#socOff'); if (!off) { off = document.createElement('div'); off.id = 'socOff'; $('#seg').after(off); }
   off.hidden = ONLINE; if (!ONLINE) off.innerHTML = offlineCard('Social features');
-  ['feed', 'chat', 'people'].forEach(k => { $('#s-' + k).hidden = !ONLINE || socialTab !== k; });
+  ['feed', 'chat', 'people', 'friends'].forEach(k => { $('#s-' + k).hidden = !ONLINE || socialTab !== k; });
   document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.id === socialTab));
   if (!ONLINE) return;
-  if (socialTab === 'feed') renderFeed(); else if (socialTab === 'chat') renderChat(true); else renderPeople();
+  if (socialTab === 'feed') renderFeed(); else if (socialTab === 'chat') renderChat(true); else if (socialTab === 'friends') renderFriends(); else renderPeople();
+  renderSocDot();
 }
 function renderFeed() {
   const rx = {}; NET.reacts.forEach(r => { const o = rx[r.post] || (rx[r.post] = { h: 0, d: 0, mine: 0 }); if (r.v === 1) o.h++; else if (r.v === -1) o.d++; if (r.uid === DB.uid) o.mine = r.v; });
@@ -467,8 +635,7 @@ function renderChat(forceScroll) {
     if (near || forceScroll) box.scrollTop = box.scrollHeight;
     if (latest) NET.seenChat = latest.t;
   }
-  const unread = !visible && latest && latest.t > NET.seenChat && latest.uid !== DB.uid;
-  $('#socdot').hidden = !unread; $('#socdot').textContent = '!';
+  renderSocDot();
 }
 function renderPeople() {
   const q = ($('#psearch').value || '').trim().toLowerCase();
@@ -477,9 +644,133 @@ function renderPeople() {
   document.querySelectorAll('#psort button').forEach(b => b.classList.toggle('on', b.dataset.id === psort));
   $('#peopleList').innerHTML = L.length ? L.map((p, i) => {
     const st = p.stats || {};
-    return '<div class="prow2"><div class="rank">' + (i + 1) + '</div>' + ava(p.av, '') + '<div class="info"><b>' + esc(p.name) + (p.id === DB.uid ? ' (you)' : '') + (NET.admins[p.id] ? ' <span class="pill adm">Admin</span>' : '') + '</b><span>' + (st.species || 0) + '/' + TOTAL + ' species · ' + (st.caught || 0).toLocaleString() + ' caught · ' + (st.earned || 0).toLocaleString() + ' coins</span></div>' +
-      '<button class="btn sm" type="button" data-act="profile" data-id="' + esc(p.id) + '">View</button></div>';
+    return '<div class="prow2"><div class="rank">' + (i + 1) + '</div><div class="avw">' + ava(p.av, '') + ondot(p.id) + '</div>' + '<div class="info"><b>' + esc(p.name) + (p.id === DB.uid ? ' (you)' : '') + (NET.admins[p.id] ? ' <span class="pill adm">Admin</span>' : '') + '</b><span>' + (st.species || 0) + '/' + TOTAL + ' species · ' + (st.caught || 0).toLocaleString() + ' caught · ' + (st.earned || 0).toLocaleString() + ' coins</span></div>' +
+      '<div class="acts2 col">' + friendBtn(p.id) + '<button class="btn sm" type="button" data-act="profile" data-id="' + esc(p.id) + '">View</button></div></div>';
   }).join('') : '<div class="card muted">No players found.</div>';
+}
+/* ---------- friends, private messages, online dots, trading ---------- */
+const isOn = uid => uid === DB.uid || !!(NET.presence[uid] && Date.now() - NET.presence[uid] < 150000);
+const ondot = uid => '<i class="ondot' + (isOn(uid) ? ' on' : '') + '" title="' + (isOn(uid) ? 'Online' : 'Offline') + '"></i>';
+const avDot = uid => '<div class="avw">' + ava(avOf(uid), '') + ondot(uid) + '</div>';
+const unreadDM = fid => { const m = NET.dmLast[fid]; return !!(m && m.uid !== DB.uid && m.t > ((S.dmSeen || {})[fid] || 0)); };
+const incoming = () => NET.trades.filter(t => t.status === 'open' && t.to === DB.uid);
+function friendState(uid) { return NET.friends[uid] ? 'friend' : NET.sent[uid] ? 'sent' : NET.reqs.some(r => r.id === uid) ? 'incoming' : 'none'; }
+function friendBtn(uid) {
+  if (!ONLINE || !uid || uid === DB.uid) return '';
+  const st = friendState(uid), id = ' data-id="' + esc(uid) + '"';
+  if (st === 'friend') return '<button class="btn sm" type="button" data-act="dm-open"' + id + '>Message' + (unreadDM(uid) ? '<span class="dot2">!</span>' : '') + '</button>';
+  if (st === 'sent') return '<button class="btn sm" type="button" data-act="fr-cancel"' + id + '>Requested (cancel)</button>';
+  if (st === 'incoming') return '<button class="btn primary sm" type="button" data-act="fr-accept"' + id + '>Accept request</button>';
+  return '<button class="btn primary sm" type="button" data-act="fr-add"' + id + '>Add friend</button>';
+}
+function renderSocDot() {
+  const el = $('#socdot'); if (!el) return;
+  const visible = tab === 'social' && socialTab === 'chat', latest = NET.chat[0];
+  const chatUnread = !!(!visible && latest && latest.t > NET.seenChat && latest.uid !== DB.uid);
+  const pend = NET.reqs.length + incoming().length + Object.keys(NET.friends).filter(unreadDM).length;
+  el.hidden = !(chatUnread || pend); el.textContent = pend ? (pend > 9 ? '9+' : pend) : '!';
+}
+const askText = t => t.swap ? 'wants one of your fish in return' : t.askCoins > 0 ? 'for ' + t.askCoins.toLocaleString() + ' coins' : 'as a gift';
+function tradeRow(t) {
+  const d = FISH[t.fish.fid]; if (!d) return '';
+  const mine = t.from === DB.uid, other = mine ? t.to : t.from, id = ' data-id="' + esc(t.id) + '"';
+  const btns = mine ? '<button class="btn sm" type="button" data-act="tr-cancel"' + id + '>Cancel</button>'
+    : '<button class="btn primary sm" type="button" data-act="tr-accept"' + id + '>Accept</button><button class="btn sm" type="button" data-act="tr-decline"' + id + '>Decline</button>';
+  return '<div class="row"><div class="pic">' + fishPic(d) + '</div><div class="info"><b>' + esc(d.name) + ' · ' + fmtSize(t.fish.size) + '</b><span>' +
+    (mine ? 'You offered it to ' : '') + whoBtn(other) + (mine ? ' ' : ' offers it ') + esc(askText(t)) + '</span></div><div class="acts2 col">' + btns + '</div></div>';
+}
+function friendRow(id) {
+  const seen = NET.presence[id];
+  return '<div class="prow2">' + avDot(id) + '<div class="info"><b>' + whoBtn(id) + '</b><span>' + (isOn(id) ? 'Online now' : seen ? 'Last seen ' + timeAgo(seen) : 'Offline') + '</span></div>' +
+    '<div class="acts2 col">' + friendBtn(id) + '<button class="btn sm" type="button" data-act="trade-open" data-id="' + esc(id) + '">Trade</button></div></div>';
+}
+function renderFriends() {
+  const el = $('#s-friends'); if (!el || !ONLINE) return;
+  const fr = Object.keys(NET.friends).sort((a, b) => (isOn(b) - isOn(a)) || nameOf(a).localeCompare(nameOf(b)));
+  const out = NET.trades.filter(t => t.status === 'open' && t.from === DB.uid), inc = incoming();
+  let h = '';
+  if (NET.reqs.length) h += panel('Friend requests', '<div class="stack">' + NET.reqs.map(r => '<div class="prow2">' + avDot(r.id) + '<div class="info"><b>' + whoBtn(r.id) + '</b><span>wants to be friends</span></div><div class="acts2 col"><button class="btn primary sm" type="button" data-act="fr-accept" data-id="' + esc(r.id) + '">Accept</button><button class="btn sm" type="button" data-act="fr-decline" data-id="' + esc(r.id) + '">Decline</button></div></div>').join('') + '</div>');
+  if (inc.length || out.length) h += panel('Trade offers', '<div class="list">' + inc.map(tradeRow).join('') + out.map(tradeRow).join('') + '</div>');
+  h += panel('Friends (' + fr.length + ')', fr.length ? '<div class="stack">' + fr.map(friendRow).join('') + '</div>' : '<p class="muted">No friends yet. Open the People tab and tap Add friend.</p>');
+  setHTML(el, '<div class="stack">' + h + '</div>');
+}
+const seenEv = (k, fn) => { if (S.seenEv.includes(k)) return; S.seenEv.push(k); if (S.seenEv.length > 200) S.seenEv.shift(); fn(); persist(); };
+const DMSUB = {};
+function syncDMSubs() {
+  Object.keys(NET.friends).forEach(fid => {
+    if (DMSUB[fid]) return;
+    DMSUB[fid] = DB.subDMLast(fid, l => { NET.dmLast[fid] = l[0] || null; renderSocDot(); dirty('friends'); });
+  });
+}
+/* private messages */
+let DMF = null, DMU = null;
+function openDM(fid) {
+  DMF = fid;
+  openModal('Chat with ' + nameOf(fid), '<div class="chatbox" id="dmList" aria-live="polite"></div><form class="chatform" id="dmForm" autocomplete="off"><label for="dmText" class="sr">Message</label><input type="text" id="dmText" maxlength="300" placeholder="Write a message..."><button class="btn primary" type="submit">Send</button></form>' +
+    '<button type="button" class="link" data-act="fr-remove" data-id="' + esc(fid) + '">Remove from friends</button>');
+  DMF = fid;                                   // openModal clears the open chat, so set it again
+  if (DMU) DMU();
+  DMU = DB.subDM(fid, l => { NET.dm = l; renderDM(); });
+}
+function renderDM() {
+  const box = $('#dmList'); if (!box || !DMF) return;
+  const l = NET.dm || [], near = box.scrollHeight - box.scrollTop - box.clientHeight < 80 || !box.children.length;
+  box.innerHTML = l.length ? l.slice().reverse().map(m => '<div class="msg' + (m.uid === DB.uid ? ' me' : '') + '"><div class="b"><div class="n"><time>' + timeAgo(m.t) + '</time></div><div class="t">' + esc(m.text) + '</div></div></div>').join('') : '<div class="muted">No messages yet. Say hello.</div>';
+  if (near) box.scrollTop = box.scrollHeight;
+  if (l[0] && l[0].uid !== DB.uid && (S.dmSeen[DMF] || 0) < l[0].t) { S.dmSeen[DMF] = l[0].t; persist(); renderSocDot(); }
+}
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'dmForm') return;
+  e.preventDefault();
+  const t = $('#dmText').value.trim(); if (!t || !DMF || muted() || slow('dm')) return;
+  $('#dmText').value = '';
+  try { await DB.sendDM(DMF, t); } catch (er) { toast('Message not sent.'); $('#dmText').value = t; }
+});
+/* trading: your fish waits inside the offer until it is answered */
+let TR = null;
+const fishOpts = () => S.bag.map((f, i) => FISH[f.fid] ? '<option value="' + i + '">' + esc(FISH[f.fid].name) + ' · ' + fmtSize(f.size) + ' · worth ' + f.value.toLocaleString() + '</option>' : '').join('');
+function openTrade(fid) {
+  if (!fishOpts()) { toast('Your bag is empty. Catch a fish first.'); return; }
+  openModal('Trade with ' + nameOf(fid),
+    '<div><label for="tfish">Your fish</label><select id="tfish">' + fishOpts() + '</select></div>' +
+    '<div><label for="tmode">In return</label><select id="tmode"><option value="coins">Coins</option><option value="swap">One of their fish</option><option value="gift">Nothing (a gift)</option></select></div>' +
+    '<div id="tcoinsw"><label for="tcoins">Price (coins)</label><input type="number" id="tcoins" min="1" max="10000000" inputmode="numeric" value="100"></div>' +
+    '<p class="hint">Your fish is held in the offer until ' + esc(nameOf(fid)) + ' answers. You can cancel before then and it comes back to your bag.</p><div class="err" id="terr"></div>' +
+    '<button class="btn primary big" type="button" data-act="trade-go">Send offer</button>');
+  TR = { to: fid };
+}
+document.addEventListener('change', e => { if (e.target.id === 'tmode') $('#tcoinsw').hidden = e.target.value !== 'coins'; });
+async function sendTrade() {
+  const i = +$('#tfish').value, mode = $('#tmode').value, fish = S.bag[i];
+  if (!TR || !fish) return;
+  const coins = mode === 'coins' ? Math.floor(+$('#tcoins').value) : 0;
+  if (mode === 'coins' && !(coins >= 1 && coins <= 10000000)) { $('#terr').textContent = 'Enter a price between 1 and 10,000,000.'; return; }
+  if (muted()) return;
+  S.bag.splice(i, 1); persist(); renderHead();
+  try { await DB.offerTrade(TR.to, { fid: fish.fid, size: fish.size, value: fish.value }, coins, mode === 'swap'); closeModal(); toast('Offer sent.'); DB.saveNow(S); renderAll(); }
+  catch (e) { S.bag.splice(i, 0, fish); persist(); $('#terr').textContent = 'Could not send the offer. Try again.'; renderAll(); }
+}
+function openSwapPicker(t) {
+  const d = FISH[t.fish.fid];
+  if (!fishOpts()) { toast('Your bag is empty, so you have no fish to swap.'); return; }
+  openModal('Choose your fish',
+    '<div class="row"><div class="pic">' + fishPic(d) + '</div><div class="info"><b>' + esc(d.name) + ' · ' + fmtSize(t.fish.size) + '</b><span>from ' + esc(nameOf(t.from)) + ', worth ' + t.fish.value.toLocaleString() + '</span></div></div>' +
+    '<div><label for="swapfish">Your fish to give</label><select id="swapfish">' + fishOpts() + '</select></div><button class="btn primary big" type="button" data-act="tr-swap-go" data-id="' + esc(t.id) + '">Swap</button>');
+}
+async function answerTrade(id, action, myIdx) {
+  const t = NET.trades.find(x => x.id === id); if (!t || t.status !== 'open') { toast('That offer is no longer open.'); return; }
+  let paid = 0, give = null;
+  if (action === 'accept') {
+    if (t.swap && myIdx == null) { openSwapPicker(t); return; }
+    if (!t.swap && t.askCoins > 0) { if (S.coins < t.askCoins) { toast('You need ' + t.askCoins.toLocaleString() + ' coins for this trade.'); return; } S.coins -= t.askCoins; paid = t.askCoins; }
+    if (t.swap) give = S.bag.splice(myIdx, 1)[0];
+    persist(); renderHead();
+  }
+  const r = await DB.answerTrade(id, action, give ? { fid: give.fid, size: give.size, value: give.value } : null);
+  if (!r.ok) { S.coins += paid; if (give) S.bag.splice(myIdx, 0, give); persist(); toast(r.err); renderAll(); return; }
+  if (action === 'accept') { closeModal(); DB.saveNow(S); toast('Trade accepted. Your fish arrives in a moment.'); }
+  else toast(action === 'decline' ? 'Offer declined.' : 'Offer cancelled. The fish returns to your bag.');
+  renderAll();
 }
 const lastSend = {};
 const slow = kind => { const n = Date.now(); if (n - (lastSend[kind] || 0) < 1500) { toast('Slow down a little.'); return true; } lastSend[kind] = n; return false; };
@@ -516,6 +807,7 @@ function recordsHTML(p) {
   const st = p.stats || {};
   const rows = [['Joined', dateStr(p.joined)], ['Fish caught', (st.caught || 0).toLocaleString()], ['Species found', (st.species || 0) + ' / ' + TOTAL],
     ['Coins earned', coinsHTML(st.earned || 0)], ['Rod', esc(RODS[st.rod || 0].n)], ['Boat', esc(BOATS[st.boat || 0].n)]];
+  if (st.stars) rows.push(['Prestige', '★ ' + st.stars]);
   return '<dl class="rec">' + rows.map(r => '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>').join('') + '</dl>';
 }
 function caseHTML(p, isMe) {
@@ -542,16 +834,17 @@ function visitorsHTML() {
 function profileHTML(p, isMe, uid) {
   const L = anglerLevel(p.stats);
   const da = (p.dispAch || []).filter(id => ACH[id]);
-  let h = '<div class="phero"><div class="avc xxl">' + avatarSVG(p.av) + '</div><div class="grow"><h2>' + esc(p.name) + (uid && NET.admins[uid] ? ' <span class="pill adm">Admin</span>' : '') + '</h2>' +
+  let h = '<div class="phero"><div class="avc xxl' + frCls(p.av) + '">' + avatarSVG(p.av) + '</div><div class="grow"><h2>' + esc(p.name) + (p.stats && p.stats.stars ? ' <span class="pill star">★ ' + p.stats.stars + '</span>' : '') + (uid && NET.admins[uid] ? ' <span class="pill adm">Admin</span>' : '') + '</h2>' +
     '<div class="lvl">Angler level <b>' + L.lvl + '</b></div><div class="cap lvlbar" role="img" aria-label="Level progress"><i style="width:' + L.pct + '%"></i></div>' +
     '<div class="xp">Angler points: ' + L.xp.toLocaleString() + ' / ' + L.hi.toLocaleString() + '</div>' +
     (p.bio ? '<p class="bio">' + esc(p.bio) + '</p>' : (isMe ? '<p class="muted">Add a bio with Edit profile.</p>' : '')) + '</div>' +
-    (isMe ? '<button class="btn primary sm" type="button" data-act="edit-profile">Edit profile</button>' : '') + '</div>';
+    (isMe ? '<button class="btn primary sm" type="button" data-act="edit-profile">Edit profile</button>' : (ONLINE && uid ? '<div class="acts2 col">' + friendBtn(uid) + (NET.friends[uid] ? '<button class="btn sm" type="button" data-act="trade-open" data-id="' + esc(uid) + '">Trade</button>' : '') + '</div>' : '')) + '</div>';
   const left = [panel('Game Records', recordsHTML(p))];
   if (isMe && ONLINE) left.push(panel('Last Visitors', visitorsHTML()));
   if (ONLINE) left.push(panel('Posts', postsHTML(uid)));
   if (isMe) left.push(panel('Account', accountHTML() + accountExtras()));
   const right = [
+    panel('Aquarium', tankHTML(p.aq, p.show), isMe ? '<button class="btn sm" type="button" data-act="aq-open">Decorate</button>' : ''),
     panel('Display Case', caseHTML(p, isMe), isMe ? '<button class="btn sm" type="button" data-act="show-edit">Edit</button>' : ''),
     panel('Achievements', da.length ? '<div class="achs">' + da.map(id => achRow(id, true)).join('') + '</div>' : '<p class="muted">' + (isMe ? 'Choose up to 5 earned achievements to display.' : 'No achievements on display.') + '</p>',
       isMe ? '<button class="btn sm" type="button" data-act="ach-edit">Choose</button>' : '<span class="muted">' + (p.ach || []).length + ' / ' + ACHS.length + '</span>')
@@ -653,9 +946,69 @@ function renderAdmin() {
 }
 const tryAdmin = async (fn, ok) => { try { await fn(); if (ok) toast(ok); } catch (e) { toast('Not allowed or the request failed.'); } };
 
+/* ---------- notifications list ---------- */
+function openNotifs() {
+  const list = S.notifs;
+  let h = list.length ? '<div class="stack">' + list.map(n => {
+    let act = '';
+    if ((n.k === 'comment' || n.k === 'heart') && n.post && NET.posts.some(p => p.id === n.post)) act = '<button class="btn sm" type="button" data-act="notif-post" data-id="' + esc(n.post) + '">View post</button>';
+    else if (n.k === 'auction' || n.k === 'outbid' || n.k === 'won') act = '<button class="btn sm" type="button" data-act="notif-auction">Auction house</button>';
+    return '<div class="nrow' + (n.read ? '' : ' unread') + '"><span class="pill nk-' + esc(n.k) + '">' + esc(NKIND[n.k] || 'Info') + '</span><div class="nt"><div>' + esc(n.text) + '</div><time>' + timeAgo(n.t) + '</time></div>' + act + '</div>';
+  }).join('') + '</div><button class="btn" type="button" data-act="notif-clear" style="margin-top:12px">Clear all</button>' : '<p class="muted">Nothing yet. Auction results, gifts, comments and achievements show up here.</p>';
+  openModal('Notifications', h);
+  if (list.some(n => !n.read)) { list.forEach(n => { n.read = true; }); persist(); renderBell(); }
+}
+
+/* ---------- settings ---------- */
+let INSTALL = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); INSTALL = e; });
+window.addEventListener('appinstalled', () => { INSTALL = null; });
+const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
+const tog = (id, on, label, note) => '<div class="setrow"><div><b>' + label + '</b>' + (note ? '<div class="muted" style="font-size:13px">' + note + '</div>' : '') + '</div><button type="button" class="tog' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on + '" aria-label="' + label + '" data-act="set-toggle" data-id="' + id + '"><i></i></button></div>';
+function openSettings() {
+  const c = setOf(), tp = themePref();
+  let inst = '';
+  if (isStandalone()) inst = '<p class="muted">Floppy Fish is installed on this device.</p>';
+  else if (INSTALL) inst = '<button class="btn primary" type="button" data-act="set-install">Install Floppy Fish</button>';
+  else if (isIOS()) inst = '<p class="muted">On iPhone or iPad: tap the Share button in Safari, then "Add to Home Screen".</p>';
+  else inst = '<p class="muted">Open the browser menu and choose "Install app" or "Add to Home screen". It shows up here as a button when your browser allows it.</p>';
+  openModal('Settings',
+    '<section class="panel"><div class="ph2"><h3>Sound and touch</h3></div>' + tog('sound', c.sound, 'Sound effects') +
+    '<div class="setrow"><div><b>Volume</b></div><input type="range" id="setvol" min="0" max="100" value="' + c.vol + '" aria-label="Volume"></div>' +
+    tog('haptic', c.haptic, 'Vibration', 'Bites and catches buzz on phones') +
+    '<button class="btn sm" type="button" data-act="set-test" style="margin-top:8px">Test sound</button></section>' +
+    '<section class="panel"><div class="ph2"><h3>Alerts</h3></div>' + tog('toast', c.toast !== false, 'Pop-up alerts', 'Still saved under the bell when off') + '</section>' +
+    '<section class="panel"><div class="ph2"><h3>Theme</h3></div><div class="seg" role="group" aria-label="Theme">' +
+    [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(o => '<button type="button" data-act="set-theme" data-id="' + o[0] + '"' + (tp === o[0] ? ' class="on"' : '') + '>' + o[1] + '</button>').join('') + '</div></section>' +
+    '<section class="panel"><div class="ph2"><h3>Install on your phone</h3></div>' + inst + '</section>' +
+    '<section class="panel"><div class="ph2"><h3>Account</h3></div>' + accountHTML() +
+    (ONLINE ? '<button class="btn danger" type="button" data-act="acct-delete" style="margin-top:12px">Delete my account</button>' : '') + '</section>');
+}
+function openDelete() {
+  openModal('Delete account',
+    '<p>This permanently deletes your save, your profile, your posts, comments and chat messages. Fish you listed in auctions stay listed. This cannot be undone.</p>' +
+    '<div><label for="deltext">Type DELETE to confirm</label><input type="text" id="deltext" autocomplete="off" autocapitalize="characters"></div><div class="err" id="delerr" role="alert"></div>' +
+    '<button class="btn danger big" type="button" data-act="acct-delete-go">Delete everything</button>');
+}
+let deleting = false;
+async function doDelete() {
+  if (deleting) return;
+  if ($('#deltext').value.trim() !== 'DELETE') { $('#delerr').textContent = 'Type DELETE in capital letters to confirm.'; return; }
+  deleting = true; $('#delerr').textContent = 'Deleting...';
+  try {
+    await DB.deleteAccount();
+    try { localStorage.removeItem(DB.lkey()); } catch (e) { /* storage blocked */ }
+    location.reload();
+  } catch (e) {
+    deleting = false;
+    $('#delerr').textContent = e && e.code === 'auth/requires-recent-login' ? 'For safety, log out, log back in, then try again right away.' : 'Could not delete the account. Try again.';
+  }
+}
+
 /* ---------- modal ---------- */
 function openModal(title, html) { $('#modalTitle').textContent = title; $('#modalBody').innerHTML = html; $('#modal').hidden = false; $('#modal .in').scrollTop = 0; }
-function closeModal() { ADM = false; $('#modal').hidden = true; $('#modalBody').innerHTML = ''; CM = null; AUC = null; SH = null; AC = null; if (AV && AV.root === $('#modal')) AV = null; }
+function closeModal() { ADM = false; AQM = false; if (DMU) { DMU(); DMU = null; } DMF = null; TR = null; $('#modal').hidden = true; $('#modalBody').innerHTML = ''; CM = null; AUC = null; SH = null; AC = null; if (AV && AV.root === $('#modal')) AV = null; }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 
 /* ---------- button handling ---------- */
@@ -669,17 +1022,17 @@ const ACT = {
     S.loc = a.dataset.id; S.st.sailed[S.loc] = 1; status = ''; checkAch(); persist(); renderAll(); toast('Sailed to ' + curLoc().n + '.');
   },
   bait: a => { if (phase !== 'idle') { toast('Change bait before you cast.'); return; } S.baitEq = a.dataset.id; persist(); renderBaitRow(); },
-  sell: a => { const f = S.bag.splice(+a.dataset.id, 1)[0]; if (!f) return; S.coins += f.value; S.st.earned += f.value; checkAch(); persist(); toast('Sold ' + FISH[f.fid].name + ' for ' + f.value + ' coins.'); renderAll(); },
-  sellall: () => { const t = S.bag.reduce((s, f) => s + f.value, 0); S.coins += t; S.st.earned += t; S.bag = []; checkAch(); persist(); toast('Sold everything for ' + t.toLocaleString() + ' coins.'); renderAll(); },
+  sell: a => { const f = S.bag.splice(+a.dataset.id, 1)[0]; if (!f) return; FX.play('coin'); S.coins += f.value; S.st.earned += f.value; checkAch(); persist(); toast('Sold ' + FISH[f.fid].name + ' for ' + f.value + ' coins.'); renderAll(); },
+  sellall: () => { const t = S.bag.reduce((s, f) => s + f.value, 0); FX.play('coin'); S.coins += t; S.st.earned += t; S.bag = []; checkAch(); persist(); toast('Sold everything for ' + t.toLocaleString() + ' coins.'); renderAll(); },
   buy: a => {
     const k = a.dataset.kind, list = k === 'rod' ? RODS : BOATS, u = list[S[k] + 1];
     if (!u || S.coins < u.p) { toast('Not enough coins yet.'); return; }
-    S.coins -= u.p; S[k]++; checkAch(); persist(); toast('Bought the ' + u.n + '.'); renderAll();
+    FX.play('coin'); S.coins -= u.p; S[k]++; checkAch(); persist(); toast('Bought the ' + u.n + '.'); renderAll();
   },
   buybait: a => {
     const b = BAITS.filter(x => x.id === a.dataset.id)[0], n = +a.dataset.n;
     if (S.coins < b.p * n) { toast('Not enough coins yet.'); return; }
-    S.coins -= b.p * n; S.bait[b.id] = (S.bait[b.id] || 0) + n; if (S.baitEq === 'none') S.baitEq = b.id; persist(); toast('Bought ' + n + ' ' + b.n + '.'); renderAll();
+    FX.play('coin'); S.coins -= b.p * n; S.bait[b.id] = (S.bait[b.id] || 0) + n; if (S.baitEq === 'none') S.baitEq = b.id; persist(); toast('Bought ' + n + ' ' + b.n + '.'); renderAll();
   },
   'auc-new': a => { const f = S.bag[+a.dataset.id]; if (f) openAuctionModal(f); },
   'auc-go': () => listAuction(),
@@ -693,12 +1046,20 @@ const ACT = {
   react: async a => {
     if (muted()) return;
     const id = a.dataset.id, v = +a.dataset.v, mine = NET.reacts.filter(r => r.post === id && r.uid === DB.uid)[0];
-    try { await DB.react(id, v, mine ? mine.v : 0); } catch (e) { toast('Reaction failed.'); }
+    try {
+      await DB.react(id, v, mine ? mine.v : 0);
+      const po = NET.posts.filter(p => p.id === id)[0];
+      if (v === 1 && !mine && po && po.uid !== DB.uid) DB.sendMail(po.uid, { type: 'note', kind: 'heart', post: id, text: nameOf(DB.uid) + ' liked your post.' }).catch(() => {});
+    } catch (e) { toast('Reaction failed.'); }
   },
   comments: a => openComments(a.dataset.id),
   'cm-send': async () => {
     const t = $('#cmText').value.trim(); if (!t || !CM || muted() || slow('comment')) return;
-    try { await DB.addComment(CM, t); $('#cmText').value = ''; } catch (e) { toast('Comment failed.'); }
+    try {
+      await DB.addComment(CM, t); $('#cmText').value = '';
+      const po = NET.posts.filter(p => p.id === CM)[0];
+      if (po && po.uid !== DB.uid) DB.sendMail(po.uid, { type: 'note', kind: 'comment', post: CM, text: nameOf(DB.uid) + ' commented: "' + t.slice(0, 70) + '"' }).catch(() => {});
+    } catch (e) { toast('Comment failed.'); }
   },
   'cm-del': async a => { try { await DB.delComment(a.dataset.id); } catch (e) { toast('Could not delete.'); } },
   profile: a => openProfile(a.dataset.id),
@@ -719,9 +1080,10 @@ const ACT = {
     a.classList.toggle('sel', i < 0);
   },
   'save-ach': () => { S.pub.dispAch = AC.sel.slice(); persist(); syncPub(); closeModal(); renderAll(); toast('Achievements saved.'); },
-  'av-col': a => { AV.av = { k: 'fish', col: a.dataset.v, acc: AV.av.acc }; renderPicker(); },
+  'av-col': a => { AV.av = Object.assign({}, AV.av, { k: 'fish', col: a.dataset.v }); renderPicker(); },
+  'av-fr': a => { AV.av.fr = a.dataset.v; renderPicker(); },
   'av-acc': a => { AV.av.acc = a.dataset.v; renderPicker(); },
-  'av-catch': a => { AV.av = { k: 'catch', fid: a.dataset.v, acc: AV.av.acc }; renderPicker(); },
+  'av-catch': a => { AV.av = Object.assign({}, AV.av, { k: 'catch', fid: a.dataset.v }); renderPicker(); },
   'modal-close': () => closeModal(),
   'auth-mode': a => setAuthMode(a.dataset.id),
   'auth-google': async () => { const r = await runAuth(() => DB.google(), $('#autherr')); if (r !== null) location.reload(); },
@@ -744,14 +1106,74 @@ const ACT = {
   'adm-ban': () => { const uid = $('#bplayer').value; if (!uid) return; if (NET.admins[uid]) { toast('You cannot mute another admin.'); return; } tryAdmin(() => DB.ban(uid, nameOf(uid), $('#breason').value.trim()), nameOf(uid) + ' is muted.'); },
   'adm-unban': a => tryAdmin(() => DB.unban(a.dataset.id), 'Player unmuted.'),
   'chat-del': a => tryAdmin(() => DB.delChat(a.dataset.id)),
-  'more': a => { MORE[a.dataset.id] = !MORE[a.dataset.id]; renderMe(); },
-  'theme': () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')
+  'fr-add': async a => { if (muted()) return; try { await DB.sendReq(a.dataset.id); toast('Friend request sent.'); } catch (e) { toast('Could not send the request.'); } },
+  'fr-cancel': async a => { try { await DB.cancelReq(a.dataset.id); toast('Request cancelled.'); } catch (e) { toast('Could not cancel.'); } },
+  'fr-accept': async a => { try { await DB.acceptReq(a.dataset.id); toast('You are now friends with ' + nameOf(a.dataset.id) + '.'); FX.play('ach'); } catch (e) { toast('Could not accept the request.'); } },
+  'fr-decline': async a => { try { await DB.declineReq(a.dataset.id); toast('Request declined.'); } catch (e) { toast('Could not decline.'); } },
+  'fr-remove': a => openModal('Remove friend', '<p>Remove <b>' + esc(nameOf(a.dataset.id)) + '</b> from your friends?</p><button class="btn danger big" type="button" data-act="fr-remove-go" data-id="' + esc(a.dataset.id) + '">Remove</button>'),
+  'fr-remove-go': async a => { try { await DB.unfriend(a.dataset.id); closeModal(); toast('Removed from friends.'); } catch (e) { toast('Could not remove.'); } },
+  'dm-open': a => { if (PV) closePV(); openDM(a.dataset.id); },
+  'trade-open': a => { if (PV) closePV(); openTrade(a.dataset.id); },
+  'trade-go': () => sendTrade(),
+  'tr-accept': a => answerTrade(a.dataset.id, 'accept'),
+  'tr-decline': a => answerTrade(a.dataset.id, 'decline'),
+  'tr-cancel': a => answerTrade(a.dataset.id, 'cancel'),
+  'tr-swap-go': a => answerTrade(a.dataset.id, 'accept', +$('#swapfish').value),
+  'more': a => { MORE[a.dataset.id] = !MORE[a.dataset.id]; renderAll(); },
+  'sellshown': () => {
+    const items = bagItems(), ids = new Set(items.map(x => x.i)), t = items.reduce((s, x) => s + x.f.value, 0);
+    if (!items.length) return;
+    S.bag = S.bag.filter((f, i) => !ids.has(i)); S.coins += t; S.st.earned += t; FX.play('coin'); checkAch(); persist(); toast('Sold ' + items.length + ' fish for ' + t.toLocaleString() + ' coins.'); renderAll();
+  },
+  bell: () => openNotifs(),
+  'notif-clear': () => { S.notifs = []; persist(); renderBell(); openNotifs(); },
+  'notif-post': a => { closeModal(); openComments(a.dataset.id); },
+  'notif-auction': () => { closeModal(); showTab('market'); },
+  settings: () => openSettings(),
+  'set-toggle': a => { const k = a.dataset.id; S.set = Object.assign({}, setOf()); S.set[k] = !S.set[k]; persist(); a.classList.toggle('on', S.set[k]); a.setAttribute('aria-checked', S.set[k]); if (k === 'sound' && S.set.sound) FX.play('note'); if (k === 'haptic' && S.set.haptic) FX.buzz(40); },
+  'set-test': () => { FX.play('catch'); FX.buzz(40); },
+  'set-theme': a => { setTheme(a.dataset.id); document.querySelectorAll('[data-act="set-theme"]').forEach(b => b.classList.toggle('on', b.dataset.id === a.dataset.id)); },
+  'set-install': async () => {
+    if (!INSTALL) return; INSTALL.prompt(); try { await INSTALL.userChoice; } catch (e) { /* dismissed */ } INSTALL = null; openSettings();
+  },
+  'acct-delete': () => openDelete(),
+  'acct-delete-go': () => doDelete(),
+  'ench-buy': a => {
+    const e = ENCH.filter(x => x.id === a.dataset.id)[0], lv = EN(e.id), cap = Math.min(ENCH_MAX, (e.kind === 'rod' ? S.rod : S.boat) + 1), cost = enchCost(e, lv);
+    if (lv >= cap) { toast('You need a better ' + e.kind + ' first.'); return; }
+    if (S.coins < cost) { toast('Not enough coins yet.'); return; }
+    S.coins -= cost; S.ench = Object.assign({}, S.ench); S.ench[e.id] = lv + 1; FX.play('coin'); checkAch(); persist(); toast(e.n + ' is now level ' + (lv + 1) + '.'); renderAll();
+  },
+  'prestige-open': () => openPrestige(),
+  'prestige-go': () => doPrestige(),
+  'aq-open': () => openAquarium(),
+  'aq-bg': a => {
+    const b = BG[a.dataset.id], aq = S.aq;
+    if (!aq.ownBg.includes(b.id)) { if (S.coins < b.p) { toast('Not enough coins yet.'); return; } S.coins -= b.p; aq.ownBg.push(b.id); FX.play('coin'); }
+    aq.bg = b.id; aqChanged();
+  },
+  'aq-decor': a => {
+    const d = DEC[a.dataset.id], aq = S.aq;
+    if (!aq.ownDecor.includes(d.id)) { if (S.coins < d.p) { toast('Not enough coins yet.'); return; } S.coins -= d.p; aq.ownDecor.push(d.id); FX.play('coin'); if (aq.decor.length < 6) aq.decor.push(d.id); }
+    else if (aq.decor.includes(d.id)) aq.decor = aq.decor.filter(x => x !== d.id);
+    else if (aq.decor.length >= 6) { toast('The tank holds 6 decorations. Remove one first.'); return; }
+    else aq.decor.push(d.id);
+    aqChanged();
+  }
 };
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-act]');
   if (!a || a.disabled) return;
   const fn = ACT[a.dataset.act]; if (fn) fn(a, e);
 });
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'setvol') { S.set = Object.assign({}, setOf(), { vol: +t.value }); persist(); return; }
+  const f = t.dataset && t.dataset.flt; if (!f) return;
+  const [k, p] = f.split('.'); FLT[k][p] = t.value; MORE[k] = false;
+  if (k === 'bag') renderBag(); else renderMarket();
+});
+document.addEventListener('change', e => { if (e.target.id === 'setvol') FX.play('catch'); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && S) DB.saveNow(S); });
 
 /* ---------- fishing ---------- */
@@ -794,7 +1216,8 @@ function mainAction() {
       persist(); renderBaitRow();
     }
     status = ''; castAt = performance.now();
-    biteAt = castAt + (1600 + Math.random() * 3600) / (curRod().speed * (castBait ? castBait.speed : 1));
+    biteAt = castAt + (1600 + Math.random() * 3600) / (curRod().speed * speedMul() * (castBait ? castBait.speed : 1));
+    FX.play('cast'); FX.buzz(15);
     setPhase('waiting');
   } else if (phase === 'waiting') { abortCast('You reeled in early. Nothing on the line.'); setPhase('idle'); renderBaitRow(); }
   else if (phase === 'bite') startReel();
@@ -807,7 +1230,7 @@ document.addEventListener('keydown', e => {
 });
 
 function pickFish() {
-  const L = curLoc(), luck = curRod().luck + (castBait ? castBait.luck : 0), base = [60, 28, 10, 2, .35], cnt = [0, 0, 0, 0, 0];
+  const L = curLoc(), luck = curRod().luck + luckBonus() + (castBait ? castBait.luck : 0), base = [60, 28, 10, 2, .35], cnt = [0, 0, 0, 0, 0];
   L.fish.forEach(f => { cnt[f.r]++; });
   const w = L.fish.map(f => base[f.r] * (1 + luck * f.r) * (f.r === 4 && castBait ? castBait.myth : 1) / cnt[f.r]);
   let x = Math.random() * w.reduce((a, b) => a + b, 0);
@@ -815,7 +1238,7 @@ function pickFish() {
   return L.fish[0];
 }
 function startReel() {
-  const r = cur.r, zw = curRod().zone * (1 - .1 * r);
+  const r = cur.r, zw = (curRod().zone + zoneBonus()) * (1 - .1 * r);
   reel = { need: 3 + r, hits: 0, slips: 0, maxSlips: r === 4 ? 4 : 3, pos: 0, dir: 1, speed: .9 + .3 * r, zw, zc: 0 };
   newZone(); $('#hits').textContent = '0/' + reel.need; $('#slips').textContent = '0/' + reel.maxSlips;
   setPhase('reeling');
@@ -824,22 +1247,22 @@ function newZone() { const m = reel.zw / 2 + .04; reel.zc = rnd(m, 1 - m); }
 function flash(c) { const b = $('#bar'); b.classList.remove('hit', 'miss'); void b.offsetWidth; b.classList.add(c); setTimeout(() => b.classList.remove(c), 180); }
 function tapReel() {
   if (Math.abs(reel.pos - reel.zc) <= reel.zw / 2) {
-    reel.hits++; flash('hit'); reel.speed *= 1.05; $('#hits').textContent = reel.hits + '/' + reel.need;
+    reel.hits++; flash('hit'); FX.play('hit'); reel.speed *= 1.05; $('#hits').textContent = reel.hits + '/' + reel.need;
     if (reel.hits >= reel.need) { landed(); return; }
     newZone();
   } else {
     reel.slips++; flash('miss'); $('#slips').textContent = reel.slips + '/' + reel.maxSlips;
-    try { navigator.vibrate && navigator.vibrate(40); } catch (e) { /* no haptics */ }
-    if (reel.slips >= reel.maxSlips) { const n = cur.name; cur = null; castBait = null; status = ''; say('The ' + esc(n) + ' got away.'); setPhase('idle'); }
+    FX.play('miss'); FX.buzz(40);
+    if (reel.slips >= reel.maxSlips) { FX.play('escape'); const n = cur.name; cur = null; castBait = null; status = ''; say('The ' + esc(n) + ' got away.'); setPhase('idle'); }
   }
 }
 function landed() {
-  const d = cur, ratio = (Math.random() + Math.random()) / 2, size = Math.round((d.min + (d.max - d.min) * ratio) * 10) / 10, value = Math.round(d.base * (.6 + .8 * ratio));
+  const d = cur, ratio = (Math.random() + Math.random()) / 2, size = Math.round((d.min + (d.max - d.min) * ratio) * 10) / 10, value = Math.round(d.base * (.6 + .8 * ratio) * valueMul());
   const b = S.book[d.id], badges = [];
   if (!b) { S.book[d.id] = { n: 1, best: size }; badges.push('New species'); }
   else { b.n++; if (size > b.best) { b.best = size; badges.push('New record'); } }
   if (d.r >= 3) badges.push(RN[d.r] + '!');
-  S.st.caught++; castBait = null;
+  S.st.caught++; castBait = null; FX.play(d.r >= 3 ? 'rare' : 'catch'); FX.buzz(d.r >= 3 ? [40, 40, 90] : 30);
   cur = { d, size, value }; checkAch(); persist();
   if (ONLINE && d.r >= 3) DB.sendChat('caught a ' + RN[d.r] + ' ' + d.name + ' (' + fmtSize(size) + ')!', true).catch(() => {});
   $('#shfish').innerHTML = fishPic(d);
@@ -847,14 +1270,14 @@ function landed() {
   $('#shn').textContent = d.name;
   $('#shinfo').innerHTML = '<span class="pill r' + d.r + '">' + RN[d.r] + '</span> &nbsp;' + fmtSize(size);
   $('#sell').innerHTML = 'Sell ' + coinsHTML(value);
-  const full = S.bag.length >= curBoat().cap;
-  $('#keep').textContent = full ? 'Bag full ' + S.bag.length + '/' + curBoat().cap : 'Keep in bag'; $('#keep').disabled = full;
+  const full = S.bag.length >= bagCap();
+  $('#keep').textContent = full ? 'Bag full ' + S.bag.length + '/' + bagCap() : 'Keep in bag'; $('#keep').disabled = full;
   $('#sheet').hidden = false; setPhase('result'); renderHead(); $('#sell').focus();
 }
 function closeSheet(msg) { $('#sheet').hidden = true; status = ''; say(msg); cur = null; setPhase('idle'); renderAll(); }
-$('#sell').onclick = () => { S.coins += cur.value; S.st.earned += cur.value; const n = cur.d.name, v = cur.value; checkAch(); persist(); closeSheet('Sold the ' + esc(n) + ' for <b>' + v.toLocaleString() + '</b> coins.'); };
+$('#sell').onclick = () => { FX.play('coin'); S.coins += cur.value; S.st.earned += cur.value; const n = cur.d.name, v = cur.value; checkAch(); persist(); closeSheet('Sold the ' + esc(n) + ' for <b>' + v.toLocaleString() + '</b> coins.'); };
 $('#keep').onclick = () => {
-  if (S.bag.length >= curBoat().cap) return;
+  if (S.bag.length >= bagCap()) return;
   S.bag.push({ fid: cur.d.id, size: cur.size, value: cur.value }); const n = cur.d.name; persist(); closeSheet('Kept the ' + esc(n) + '. Sell it or auction it from your Bag.');
 };
 
@@ -901,7 +1324,7 @@ function draw(t) {
 function frame(now) {
   const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
   if (S && !$('#game').hidden) {
-    if (phase === 'waiting' && now >= biteAt) { cur = pickFish(); hookBy = now + 1300 + S.rod * 80; setPhase('bite'); try { navigator.vibrate && navigator.vibrate(70); } catch (e) { /* no haptics */ } }
+    if (phase === 'waiting' && now >= biteAt) { cur = pickFish(); hookBy = now + 1300 + S.rod * 80; setPhase('bite'); FX.play('bite'); FX.buzz(70); }
     else if (phase === 'bite' && now > hookBy) { cur = null; castBait = null; status = ''; say('Too slow. The fish spat the hook.'); setPhase('idle'); }
     else if (phase === 'reeling' && reel) {
       reel.pos += reel.dir * reel.speed * dt;
@@ -915,3 +1338,8 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 boot();
+
+/* install support: only where a manifest is present (the hosted game), never in the Claude-hosted page */
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && document.querySelector('link[rel="manifest"]')) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => { /* optional */ }); });
+}
