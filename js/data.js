@@ -63,7 +63,8 @@ LOCS.forEach(L => {
 const TOTAL = Object.keys(FISH).length;
 
 const SWATCH = ['#ff8a3d', '#ffd34d', '#5fd69a', '#4fb3ff', '#a78bfa', '#ff6fa8', '#ef4f4f', '#2dd4bf', '#94a3b8', '#f5f5f4'];
-const ACCS = [['none', 'None'], ['cap', 'Cap'], ['crown', 'Crown'], ['shades', 'Shades'], ['bow', 'Bow']];
+const ACCS = [['none', 'None'], ['cap', 'Cap'], ['crown', 'Crown'], ['shades', 'Shades'], ['bow', 'Bow'], ['halo', 'Halo'], ['wizard', 'Wizard hat'], ['pirate', 'Pirate hat'], ['ninja', 'Ninja band']];
+const FRAMES = [['none', 'None'], ['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold'], ['emerald', 'Emerald'], ['rainbow', 'Rainbow'], ['aurora', 'Aurora']];
 
 /* ---------- achievements ---------- */
 function ctxOf(S) {
@@ -96,7 +97,10 @@ const ACHS = [
   { id: 'sold',   n: 'Gavel Time',       d: 'Sell a fish at auction',          ck: S => S.st.sold >= 1 },
   { id: 'won',    n: 'Winning Bid',      d: 'Win an auction',                  ck: S => S.st.won >= 1 },
   { id: 'post',   n: 'Say Something',    d: 'Write a post',                    ck: S => S.st.posts >= 1 },
-  { id: 'chat',   n: 'Chatterbox',       d: 'Send 10 chat messages',           ck: S => S.st.chats >= 10 }
+  { id: 'chat',   n: 'Chatterbox',       d: 'Send 10 chat messages',           ck: S => S.st.chats >= 10 },
+  { id: 'ench',   n: 'Enchanter',        d: 'Max out one enchant',             ck: S => Object.keys(S.ench || {}).some(k => S.ench[k] >= 5) },
+  { id: 'reborn', n: 'Reborn',           d: 'Rebirth for the first time',      ck: S => (S.pres || 0) >= 1 },
+  { id: 'aqua',   n: 'Aquarist',         d: 'Place 3 things in your aquarium', ck: S => !!(S.aq && S.aq.decor.length >= 3) }
 ];
 const ACH = {}; ACHS.forEach(a => { ACH[a.id] = a; });
 
@@ -115,6 +119,10 @@ function accSVG(acc) {
   if (acc === 'cap')   return '<path d="M56 13 Q68 -3 82 15 Z" fill="#ff5a4d"/><rect x="74" y="12" width="15" height="3.5" rx="1.7" fill="#c43d30"/>';
   if (acc === 'shades') return '<rect x="66" y="21" width="17" height="8.5" rx="3.5" fill="#10202b"/><rect x="68" y="23" width="5" height="2" rx="1" fill="#6fd0e0" opacity=".7"/>';
   if (acc === 'bow')   return '<path d="M46 42 L37 35 L37 49 Z M46 42 L55 35 L55 49 Z" fill="#ff6fa8"/><circle cx="46" cy="42" r="3" fill="#d94a85"/>';
+  if (acc === 'halo')  return '<ellipse cx="68" cy="6" rx="12" ry="3.6" fill="none" stroke="#ffd966" stroke-width="2.4"/><ellipse cx="68" cy="6" rx="12" ry="3.6" fill="none" stroke="#fff6c4" stroke-width=".8"/>';
+  if (acc === 'wizard') return '<path d="M55 15 L69 -8 L82 16Z" fill="#6b4bd6" stroke="#3d2a8c" stroke-width=".8"/><ellipse cx="68.5" cy="15" rx="16" ry="3.2" fill="#5538b0"/><circle cx="68" cy="4" r="1.6" fill="#ffd966"/><circle cx="73" cy="9" r="1.1" fill="#ffd966"/>';
+  if (acc === 'pirate') return '<path d="M53 15 Q68 -6 85 15 Q69 10 53 15Z" fill="#1d1d26"/><circle cx="68" cy="6" r="2.4" fill="#f4f0e0"/><path d="M65 10 l6 0 M68 7 l0 6" stroke="#1d1d26" stroke-width=".9"/>';
+  if (acc === 'ninja') return '<path d="M55 20 Q70 11 87 17 L87 23 Q71 18 55 26Z" fill="#e0364a"/><path d="M55 25 L46 32 M55 22 L47 24" stroke="#e0364a" stroke-width="3" stroke-linecap="round"/>';
   return '';
 }
 /* ---------- fish art ----------
@@ -405,3 +413,73 @@ function baitSVG(id) {
   if (id === 'mythic') g = '<defs><linearGradient id="ml" x1="0" x2="1"><stop offset="0" stop-color="#ff7ad9"/><stop offset="1" stop-color="#5af0ff"/></linearGradient></defs><path d="M20 34 Q44 6 70 30 Q44 54 20 34Z" fill="url(#ml)"/><path d="M70 30 L82 20 V40Z" fill="#c9a6ff"/><circle cx="30" cy="31" r="2.6" fill="#fff"/><path d="M44 12 l2 5 l5 .5 l-4 3.5 l1.3 5 l-4.3 -3 l-4.3 3 l1.3 -5 l-4 -3.5 l5 -.5z" fill="#fff" opacity=".9"/>';
   return '<svg viewBox="0 0 88 60" aria-hidden="true">' + g + '</svg>';
 }
+
+
+/* ---------- enchants (shop), prestige, aquarium and avatar unlocks ---------- */
+const ENCH_MAX = 5;
+const ENCH = [
+  { id: 'lucky',  kind: 'rod',  n: 'Lucky Charm',  d: '+20% rare luck per level',        p: 500 },
+  { id: 'swift',  kind: 'rod',  n: 'Swift Line',   d: 'Fish bite 6% faster per level',   p: 400 },
+  { id: 'steady', kind: 'rod',  n: 'Steady Hand',  d: 'Wider catch zone per level',      p: 450 },
+  { id: 'hold',   kind: 'boat', n: 'Deep Hold',    d: '+2 bag space per level',          p: 300 },
+  { id: 'market', kind: 'boat', n: 'Market Sense', d: 'Fish sell for 4% more per level', p: 600 }
+];
+const enchCost = (e, lv) => Math.round(e.p * Math.pow(2.1, lv));
+function enchSVG(id) {
+  const g = {
+    lucky: '<g fill="#4fd37f" stroke="#1f8a4c" stroke-width="1.2"><circle cx="37" cy="23" r="8"/><circle cx="51" cy="23" r="8"/><circle cx="37" cy="37" r="8"/><circle cx="51" cy="37" r="8"/></g><path d="M44 30 Q46 46 54 52" stroke="#1f8a4c" stroke-width="2.4" fill="none"/>',
+    swift: '<path d="M50 6 L28 33 H42 L36 54 L62 24 H47Z" fill="#ffd54a" stroke="#c98a00" stroke-width="1.6" stroke-linejoin="round"/>',
+    steady: '<circle cx="44" cy="30" r="20" fill="none" stroke="#9be3ff" stroke-width="3"/><circle cx="44" cy="30" r="11" fill="none" stroke="#9be3ff" stroke-width="3"/><circle cx="44" cy="30" r="3.4" fill="#ff6b6b"/><path d="M44 6 V16 M44 44 V54 M20 30 H30 M58 30 H68" stroke="#9be3ff" stroke-width="2.4"/>',
+    hold: '<rect x="20" y="16" width="48" height="32" rx="3" fill="#b07a3e" stroke="#6b4420" stroke-width="1.6"/><path d="M20 26 H68 M20 38 H68" stroke="#6b4420" stroke-width="1.4"/><rect x="40" y="16" width="8" height="32" fill="#8d5f2b" stroke="#6b4420" stroke-width="1.2"/><circle cx="44" cy="32" r="2.2" fill="#ffd54a"/>',
+    market: '<ellipse cx="44" cy="46" rx="20" ry="6" fill="#d9a21a"/><ellipse cx="44" cy="40" rx="20" ry="6" fill="#ffd54a" stroke="#c98a00" stroke-width="1"/><ellipse cx="44" cy="33" rx="20" ry="6" fill="#d9a21a"/><ellipse cx="44" cy="27" rx="20" ry="6" fill="#ffd54a" stroke="#c98a00" stroke-width="1"/><ellipse cx="44" cy="21" rx="14" ry="4.4" fill="#ffe27a" stroke="#c98a00" stroke-width="1"/>'
+  };
+  return '<svg viewBox="0 0 88 60" aria-hidden="true">' + (g[id] || '') + '</svg>';
+}
+
+const BGS = [
+  { id: 'pond',   n: 'Pond',       p: 0,    a: '#9fe0cf', b: '#2f8a7d', s: '#d9c48f' },
+  { id: 'reef',   n: 'Reef',       p: 0,    a: '#7fd9ec', b: '#1b7fa6', s: '#f0dcae' },
+  { id: 'sunset', n: 'Sunset',     p: 600,  a: '#ffb88a', b: '#7a4a9a', s: '#c9a77a' },
+  { id: 'night',  n: 'Moonlit',    p: 900,  a: '#2b4b8a', b: '#0d1b3d', s: '#8a8aa8' },
+  { id: 'deep',   n: 'Abyss',      p: 1600, a: '#12304a', b: '#050d1c', s: '#3b4a5a' },
+  { id: 'candy',  n: 'Bubblegum',  p: 1600, a: '#ffc1e3', b: '#a56bd6', s: '#f6dca9' }
+];
+const BG = {}; BGS.forEach(b => { BG[b.id] = b; });
+const DECOR = [
+  { id: 'weed',   n: 'Seaweed',        p: 60 },
+  { id: 'shell',  n: 'Shell',          p: 90 },
+  { id: 'coral',  n: 'Coral',          p: 120 },
+  { id: 'rock',   n: 'Rock cave',      p: 150 },
+  { id: 'anchor', n: 'Old anchor',     p: 300 },
+  { id: 'chest',  n: 'Treasure chest', p: 400 },
+  { id: 'lamp',   n: 'Glow lamp',      p: 600 },
+  { id: 'castle', n: 'Castle',         p: 900 }
+];
+const DEC = {}; DECOR.forEach(d => { DEC[d.id] = d; });
+function decorSVG(id) {
+  const g = {
+    weed: '<g fill="none" stroke-linecap="round" stroke-width="4"><path d="M12 50 C6 38 18 30 12 18" stroke="#2fa35a"/><path d="M20 50 C14 40 26 32 20 12" stroke="#3fcf72"/><path d="M29 50 C24 42 34 36 28 24" stroke="#2fa35a"/></g>',
+    shell: '<path d="M6 46 Q6 20 20 16 Q34 20 34 46Z" fill="#ffb7c9" stroke="#d9728f" stroke-width="1.4"/><path d="M20 16 V46 M13 20 L11 46 M27 20 L29 46" stroke="#d9728f" stroke-width="1.1" fill="none"/><rect x="14" y="46" width="12" height="3" rx="1.5" fill="#d9728f"/>',
+    coral: '<g fill="none" stroke="#ff6f91" stroke-width="4.4" stroke-linecap="round"><path d="M20 50 V28 M20 36 L10 24 L10 14 M20 32 L30 22 L31 12 M20 44 L12 38"/></g><circle cx="10" cy="13" r="2.8" fill="#ffd1dc"/><circle cx="31" cy="11" r="2.8" fill="#ffd1dc"/>',
+    rock: '<path d="M2 50 Q4 18 22 14 Q38 18 40 50Z" fill="#8e9aa6" stroke="#5f6b78" stroke-width="1.4"/><path d="M13 50 Q13 34 21 34 Q29 34 29 50Z" fill="#26323d"/><path d="M8 30 Q12 24 18 24" stroke="#b7c2cc" stroke-width="1.6" fill="none"/>',
+    anchor: '<g fill="none" stroke="#7a8794" stroke-width="3.6" stroke-linecap="round"><path d="M20 10 V46 M10 20 H30 M6 36 Q8 48 20 48 Q32 48 34 36"/><circle cx="20" cy="8" r="3"/></g>',
+    chest: '<rect x="4" y="26" width="32" height="22" rx="2" fill="#a56a2c" stroke="#5e3a14" stroke-width="1.5"/><path d="M4 26 Q4 14 20 14 Q36 14 36 26Z" fill="#b87b36" stroke="#5e3a14" stroke-width="1.5"/><path d="M4 30 H36" stroke="#ffd54a" stroke-width="2.4"/><rect x="17" y="27" width="6" height="8" rx="1" fill="#ffd54a" stroke="#c98a00"/><circle cx="14" cy="22" r="1.6" fill="#ffd54a"/><circle cx="24" cy="21" r="1.6" fill="#ffd54a"/>',
+    lamp: '<defs><radialGradient id="lg"><stop offset="0" stop-color="#fff7a8" stop-opacity=".9"/><stop offset="1" stop-color="#fff7a8" stop-opacity="0"/></radialGradient></defs><circle cx="20" cy="18" r="17" fill="url(#lg)"/><path d="M20 28 V50" stroke="#6b7a88" stroke-width="3.4"/><circle cx="20" cy="18" r="7" fill="#fff3a0" stroke="#e0b82a" stroke-width="1.6"/>',
+    castle: '<g fill="#b9a8d6" stroke="#6f5fa0" stroke-width="1.3"><rect x="4" y="22" width="9" height="28"/><rect x="27" y="22" width="9" height="28"/><rect x="12" y="30" width="16" height="20"/><path d="M4 22 V16 H7 V19 H10 V16 H13 V22Z M27 22 V16 H30 V19 H33 V16 H36 V22Z M12 30 V25 H16 V28 H19 V25 H22 V28 H25 V25 H28 V30Z"/></g><path d="M16 50 V42 Q20 36 24 42 V50Z" fill="#3b2d66"/>'
+  };
+  return '<svg viewBox="0 0 40 52" aria-hidden="true">' + (g[id] || '') + '</svg>';
+}
+
+/* things that unlock: each entry says what to do; anything not listed here is free */
+const UNLOCKS = {
+  halo:    { t: 'Reach angler level 5',   ck: (S, c, l) => l >= 5 },
+  wizard:  { t: 'Discover 20 species',    ck: (S, c) => c.sp >= 20 },
+  pirate:  { t: 'Win an auction',         ck: S => S.st.won >= 1 },
+  ninja:   { t: 'Catch 200 fish',         ck: S => S.st.caught >= 200 },
+  bronze:  { t: 'Reach angler level 3',   ck: (S, c, l) => l >= 3 },
+  silver:  { t: 'Reach angler level 6',   ck: (S, c, l) => l >= 6 },
+  gold:    { t: 'Reach angler level 10',  ck: (S, c, l) => l >= 10 },
+  emerald: { t: 'Discover 15 species',    ck: (S, c) => c.sp >= 15 },
+  rainbow: { t: 'Rebirth once',           ck: S => (S.pres || 0) >= 1 },
+  aurora:  { t: 'Catch a mythical fish',  ck: (S, c) => c.maxR >= 4 }
+};
