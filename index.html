@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Floppy Fish</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#3a84a3">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <script>try{var t=localStorage.getItem('ff2.theme');if(!t&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';document.documentElement.dataset.theme=t||'light'}catch(e){document.documentElement.dataset.theme='light'}</script>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap">
@@ -59,7 +64,8 @@
       <button class="avbtn" data-act="tab" data-id="me" aria-label="Open my profile"><div id="topav" class="avc"></div></button>
       <div class="who"><b id="pn"></b><span id="locline"></span></div>
       <div class="money" id="coins"></div>
-      <button type="button" class="themebtn" id="themeBtn" data-act="theme" aria-label="Switch between light and dark mode"></button>
+      <button type="button" class="themebtn bellbtn" id="bellBtn" data-act="bell" aria-label="Notifications"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM10 19a2 2 0 0 0 4 0z" fill="currentColor"/></svg><span class="bn" id="bellN" hidden></span></button>
+      <button type="button" class="themebtn" id="gearBtn" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9 4.3v-1.6l-2.2-.6a7 7 0 0 0-.7-1.6l1.1-2-1.1-1.1-2 1.1a7 7 0 0 0-1.6-.7L14 3h-1.6l-.6 2.2a7 7 0 0 0-1.6.7l-2-1.1-1.1 1.1 1.1 2a7 7 0 0 0-.7 1.6L3 10v1.6l2.2.6a7 7 0 0 0 .7 1.6l-1.1 2 1.1 1.1 2-1.1a7 7 0 0 0 1.6.7l.6 2.2H14l.6-2.2a7 7 0 0 0 1.6-.7l2 1.1 1.1-1.1-1.1-2a7 7 0 0 0 .7-1.6z" fill="currentColor"/></svg></button>
     </div>
     <header class="banner">
       <svg class="bart" viewBox="0 0 900 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -111,6 +117,7 @@
           <button type="button" data-act="stab" data-id="feed" class="on">Feed</button>
           <button type="button" data-act="stab" data-id="chat">Chat</button>
           <button type="button" data-act="stab" data-id="people">People</button>
+          <button type="button" data-act="stab" data-id="friends">Friends</button>
         </div>
         <div class="stack" id="s-feed">
           <div class="card compose">
@@ -128,6 +135,7 @@
             <button class="btn primary" type="submit">Send</button>
           </form>
         </div>
+        <div class="stack" id="s-friends" hidden></div>
         <div class="stack" id="s-people" hidden>
           <label for="psearch" class="sr">Search players</label>
           <input type="search" id="psearch" class="search" placeholder="Search players">
@@ -183,6 +191,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script src="js/data.js"></script>
+<script src="js/fx.js"></script>
 <script src="js/db.firebase.js"></script>
 <script src="js/app.js"></script>
 </body>
