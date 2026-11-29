@@ -230,3 +230,104 @@ DB.ban   = (uid, name, reason) => DB.fs.doc('bans/' + uid).set({ uid, name: Stri
 DB.unban = uid => DB.fs.doc('bans/' + uid).delete();
 DB.delChat = id => DB.fs.doc('chat/' + id).delete();
 DB.gift  = (uid, amt) => DB.sendMail(uid, { type: 'coins', amt, why: 'gift' });
+
+/* delete the account: data first, then the login. A login older than a few minutes must sign in again (Firebase rule). */
+DB.deleteAccount = async function () {
+  const u = DB.auth.currentUser, uid = DB.uid;
+  if (!u) throw new Error('not signed in');
+  if (!u.isAnonymous && Date.now() - new Date(u.metadata.lastSignInTime).getTime() > 4 * 60000) throw Object.assign(new Error('recent'), { code: 'auth/requires-recent-login' });
+  const killAll = async col => { const q = await DB.fs.collection(col).where('uid', '==', uid).get(); await Promise.all(q.docs.map(d => d.ref.delete().catch(() => {}))); };
+  await Promise.all(['posts', 'comments', 'chat', 'reacts'].map(c => killAll(c).catch(() => {})));
+  const mail = await DB.fs.collection('mail/' + uid + '/items').get().catch(() => null);
+  if (mail) await Promise.all(mail.docs.map(d => d.ref.delete().catch(() => {})));
+  for (const col of ['friends/' + uid + '/with', 'friends/' + uid + '/sent', 'reqs/' + uid + '/from']) {
+    const q = await DB.fs.collection(col).get().catch(() => null);
+    if (q) await Promise.all(q.docs.map(d => d.ref.delete().catch(() => {})));
+  }
+  await DB.fs.doc('players/' + uid).delete().catch(() => {});
+  await DB.fs.doc('presence/' + uid).delete().catch(() => {});
+  await DB.fs.doc('saves/' + uid).delete();
+  try { await u.delete(); } catch (e) { try { await DB.auth.signOut(); } catch (e2) { /* ignore */ } }
+};
+
+
+/* ---------- friends, private messages, online status and trading ----------
+   friends/<me>/with/<friend>   my friends              friends/<me>/sent/<them>   requests I sent
+   reqs/<me>/from/<them>        requests to me          dms/<pair>/msgs/<id>        private messages
+   presence/<uid>               last seen               trades/<id>                 trade offers (fish held in escrow) */
+DB.pair = fid => [DB.uid, fid].sort().join('_');
+DB.subFriends = cb => DB.sub(DB.fs.collection('friends/' + DB.uid + '/with'), cb);
+DB.subSent    = cb => DB.sub(DB.fs.collection('friends/' + DB.uid + '/sent'), cb);
+DB.subReqs    = cb => DB.sub(DB.fs.collection('reqs/' + DB.uid + '/from'), cb);
+DB.sendReq = async to => {
+  const t = Date.now();
+  await DB.fs.doc('reqs/' + to + '/from/' + DB.uid).set({ t });
+  await DB.fs.doc('friends/' + DB.uid + '/sent/' + to).set({ t });
+};
+DB.acceptReq = async from => {
+  const b = DB.fs.batch(), t = Date.now();
+  b.set(DB.fs.doc('friends/' + DB.uid + '/with/' + from), { t });
+  b.set(DB.fs.doc('friends/' + from + '/with/' + DB.uid), { t });
+  b.delete(DB.fs.doc('reqs/' + DB.uid + '/from/' + from));
+  b.delete(DB.fs.doc('friends/' + from + '/sent/' + DB.uid));
+  await b.commit();
+};
+DB.declineReq = async from => {
+  const b = DB.fs.batch();
+  b.delete(DB.fs.doc('reqs/' + DB.uid + '/from/' + from));
+  b.delete(DB.fs.doc('friends/' + from + '/sent/' + DB.uid));
+  await b.commit();
+};
+DB.cancelReq = async to => {
+  const b = DB.fs.batch();
+  b.delete(DB.fs.doc('reqs/' + to + '/from/' + DB.uid));
+  b.delete(DB.fs.doc('friends/' + DB.uid + '/sent/' + to));
+  await b.commit();
+};
+DB.unfriend = async fid => {
+  const b = DB.fs.batch();
+  b.delete(DB.fs.doc('friends/' + DB.uid + '/with/' + fid));
+  b.delete(DB.fs.doc('friends/' + fid + '/with/' + DB.uid));
+  await b.commit();
+};
+DB.subDMLast = (fid, cb) => DB.sub(DB.fs.collection('dms/' + DB.pair(fid) + '/msgs').orderBy('t', 'desc').limit(1), cb);
+DB.subDM     = (fid, cb) => DB.sub(DB.fs.collection('dms/' + DB.pair(fid) + '/msgs').orderBy('t', 'desc').limit(60), cb);
+DB.sendDM    = (fid, text) => DB.fs.collection('dms/' + DB.pair(fid) + '/msgs').add({ uid: DB.uid, text: String(text).slice(0, 300), t: Date.now() });
+DB.beat = () => DB.online ? DB.fs.doc('presence/' + DB.uid).set({ t: Date.now() }).catch(() => {}) : null;
+DB.subPresence = cb => DB.sub(DB.fs.collection('presence').where('t', '>', Date.now() - 3600000), cb);
+
+/* trades: the offered fish leaves the sender's bag and waits in the offer. Whoever answers, the transaction pays everyone by mail. */
+DB.subTrades = cb => {
+  let a = [], b = [];
+  const push = () => cb(a.concat(b));
+  const u1 = DB.sub(DB.fs.collection('trades').where('from', '==', DB.uid), l => { a = l; push(); });
+  const u2 = DB.sub(DB.fs.collection('trades').where('to', '==', DB.uid), l => { b = l; push(); });
+  return () => { u1(); u2(); };
+};
+DB.offerTrade = async (to, fish, askCoins, swap) => (await DB.fs.collection('trades').add({ from: DB.uid, to, fish, askCoins: askCoins || 0, swap: !!swap, status: 'open', t: Date.now() })).id;
+DB.answerTrade = async function (id, action, myFish) {
+  const ref = DB.fs.doc('trades/' + id);
+  try {
+    return await DB.fs.runTransaction(async tx => {
+      const s = await tx.get(ref);
+      if (!s.exists) return { ok: false, err: 'That offer is gone.' };
+      const t = s.data();
+      if (t.status !== 'open') return { ok: false, err: 'That offer is no longer open.' };
+      if (action === 'cancel') {
+        if (t.from !== DB.uid) return { ok: false, err: 'That offer is not yours.' };
+        tx.update(ref, { status: 'cancelled' }); tx.set(DB._mailRef(t.from), DB._mailBody({ type: 'fish', fish: t.fish, why: 'unsold' }));
+        return { ok: true };
+      }
+      if (t.to !== DB.uid) return { ok: false, err: 'That offer is not for you.' };
+      if (action === 'decline') {
+        tx.update(ref, { status: 'declined' }); tx.set(DB._mailRef(t.from), DB._mailBody({ type: 'fish', fish: t.fish, why: 'unsold' }));
+        return { ok: true };
+      }
+      if (t.swap) { if (!myFish) return { ok: false, err: 'Pick a fish to give.' }; tx.set(DB._mailRef(t.from), DB._mailBody({ type: 'fish', fish: myFish, why: 'trade' })); }
+      else if (t.askCoins > 0) tx.set(DB._mailRef(t.from), DB._mailBody({ type: 'coins', amt: t.askCoins, why: 'trade', fid: t.fish.fid }));
+      tx.set(DB._mailRef(DB.uid), DB._mailBody({ type: 'fish', fish: t.fish, why: 'trade' }));
+      tx.update(ref, { status: 'done' });
+      return { ok: true };
+    });
+  } catch (e) { return { ok: false, err: 'The trade did not go through. Try again.' }; }
+};
