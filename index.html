@@ -4,6 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Floppy Fish</title>
+<script>
+/* if the game cannot start, say why on the loading screen instead of staying on "Connecting..." */
+window.__INDEX_V = 3;          // app.js checks this, so an old index.html is noticed
+window.__bootErrs = [];
+function __showBoot() {
+  var m = document.getElementById('bootmsg'), b = document.getElementById('boot');
+  if (m && b && !b.hidden && window.__bootErrs.length) m.textContent = window.__bootErrs[0];
+}
+window.__bootFail = function (src) {
+  window.__bootErrs.push('Could not load "' + src + '". Upload that file to GitHub in the same folder with exactly this name, then refresh.');
+  __showBoot();
+};
+window.addEventListener('error', function (e) {
+  if (e.target && e.target !== window) return;
+  window.__bootErrs.push('Something went wrong: ' + (e.message || 'unknown error') + ' (' + String(e.filename || '').split('/').pop() + ' line ' + e.lineno + '). Make sure every file is the newest version.');
+  __showBoot();
+});
+document.addEventListener('DOMContentLoaded', __showBoot);
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#3a84a3">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -186,13 +205,13 @@
 <div id="toast" hidden></div>
 
 <!-- Firebase (used by js/db.firebase.js). The Claude-hosted build swaps this for js/db.claude.js. -->
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="firebase-config.js"></script>
-<script src="js/data.js"></script>
-<script src="js/fx.js"></script>
-<script src="js/db.firebase.js"></script>
-<script src="js/app.js"></script>
+<script onerror="__bootFail('firebase-app-compat.js')" src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script onerror="__bootFail('firebase-auth-compat.js')" src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script onerror="__bootFail('firebase-firestore-compat.js')" src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script onerror="__bootFail('firebase-config.js')" src="firebase-config.js"></script>
+<script onerror="__bootFail('js/data.js')" src="js/data.js"></script>
+<script onerror="__bootFail('js/fx.js')" src="js/fx.js"></script>
+<script onerror="__bootFail('js/db.firebase.js')" src="js/db.firebase.js"></script>
+<script onerror="__bootFail('js/app.js')" src="js/app.js"></script>
 </body>
 </html>
