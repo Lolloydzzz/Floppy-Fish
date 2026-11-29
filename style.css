@@ -142,7 +142,7 @@ nav .dot{position:absolute;top:1px;right:2px;min-width:17px;height:17px;border-r
 .cd{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:800}
 
 /* social */
-.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--panel2);padding:4px;border-radius:14px;box-shadow:inset 0 0 0 2px var(--line)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;background:var(--panel2);padding:4px;border-radius:14px;box-shadow:inset 0 0 0 2px var(--line)}
 .seg button{border:0;background:none;padding:9px 4px;border-radius:10px;font-weight:800;color:var(--mute)}
 .seg button.on{background:var(--panel);color:var(--ink);box-shadow:inset 0 0 0 2px var(--line)}
 .seg.small button{font-size:13px;padding:7px 2px}
@@ -338,3 +338,70 @@ nav button.on{background:rgba(255,255,255,.92);color:#2b3b9c;text-shadow:none}
 /* see more / see less under long lists */
 .more{display:block;margin:10px auto 0;min-width:160px}
 .achs+.more,.grid+.more{margin-top:12px}
+
+/* ---------- batch 1: bell badge, settings, filters, notifications ---------- */
+.bellbtn{position:relative}
+.bn{position:absolute;top:-4px;right:-4px;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:#ef4f4f;color:#fff;font:800 11px/17px var(--f-body);text-align:center;box-shadow:0 0 0 2px #2f7391}
+.top{gap:8px}
+.top .themebtn{margin-left:0}
+.setrow{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px dashed var(--line)}
+.setrow:last-of-type{border-bottom:0}
+.setrow input[type=range]{width:50%;min-width:110px;accent-color:var(--accent)}
+.tog{flex:none;width:50px;height:28px;border-radius:99px;border:0;background:var(--line);position:relative;padding:0;transition:background .15s}
+.tog i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .15s}
+.tog.on{background:var(--good)}
+.tog.on i{transform:translateX(22px)}
+.fbar{display:flex;gap:8px;flex-wrap:wrap}
+.fbar input{flex:1 1 100%}
+.fbar select{flex:1 1 130px;min-width:0}
+.nrow{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;background:var(--panel2);border-radius:12px;padding:10px;box-shadow:inset 0 0 0 2px var(--line)}
+.nrow.unread{box-shadow:inset 0 0 0 2px var(--accent);background:var(--panel)}
+.nrow .nt{flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
+.nrow time{font-size:12px;color:var(--mute)}
+.pill[class*="nk-"]{background:var(--line);color:var(--ink)}
+.pill.nk-auction,.pill.nk-won,.pill.nk-outbid{background:#ffd166;color:#3a2a00}
+.pill.nk-gift,.pill.nk-ach{background:#9be3c0;color:#07351f}
+.pill.nk-comment,.pill.nk-heart{background:#a9c8ff;color:#10285a}
+
+/* ---------- batch 2: enchant pips, prestige, aquarium, avatar frames ---------- */
+.pill.star{background:#ffd166;color:#4a3300;margin-left:4px;vertical-align:middle}
+.pips2{display:flex;gap:4px;margin-top:6px}
+.pips2 i{width:16px;height:7px;border-radius:99px;background:var(--line)}
+.pips2 i.open{background:var(--panel2);box-shadow:inset 0 0 0 1.5px var(--line)}
+.pips2 i.on{background:var(--good)}
+.reqs{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:4px}
+.reqs li{font-size:14px;color:var(--mute)}
+.reqs li.ok{color:var(--good);font-weight:700}
+.opt small{display:block;font-size:11px;font-weight:600;opacity:.8}
+.opt.locked{opacity:.55}
+.decpic{background:linear-gradient(#2a6a8a,#143a52);padding:4px 24px}
+.tank{position:relative;height:170px;border-radius:14px;overflow:hidden;background:linear-gradient(var(--ta),var(--tb));box-shadow:inset 0 0 0 2px rgba(255,255,255,.25),0 3px 8px rgba(20,50,90,.25)}
+.tank .tsand{position:absolute;left:0;right:0;bottom:0;height:22px;background:var(--ts);border-top:2px solid rgba(0,0,0,.12);border-radius:50% 50% 0 0/14px 14px 0 0}
+.tf{position:absolute;top:var(--y);left:-14%;width:58px;animation:swim var(--d) linear infinite;animation-delay:var(--dl)}
+.tf .tfi{animation:bob 3.2s ease-in-out infinite}
+.tf svg{display:block;width:100%;height:auto}
+@keyframes swim{0%{left:-14%;transform:scaleX(1)}49.9%{left:96%;transform:scaleX(1)}50%{left:96%;transform:scaleX(-1)}99.9%{left:-14%;transform:scaleX(-1)}100%{left:-14%;transform:scaleX(1)}}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(5px)}}
+.td{position:absolute;bottom:10px;width:46px;transform:translateX(-50%)}
+.td svg{display:block;width:100%;height:auto}
+.tbub{position:absolute;bottom:18px;width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.35);box-shadow:inset 0 0 0 1px rgba(255,255,255,.6);animation:rise 6s ease-in infinite}
+.tbub.b1{left:18%}.tbub.b2{left:52%;animation-delay:-2s;width:6px;height:6px}.tbub.b3{left:80%;animation-delay:-4s}
+@keyframes rise{0%{transform:translateY(0);opacity:0}15%{opacity:1}100%{transform:translateY(-150px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.tf,.tf .tfi,.tbub{animation:none}.tf{left:calc(10% + var(--y))}}
+.fr-bronze{box-shadow:0 0 0 3px #cd7f32,0 0 0 5px rgba(205,127,50,.3)}
+.fr-silver{box-shadow:0 0 0 3px #c4ccd6,0 0 0 5px rgba(196,204,214,.35)}
+.fr-gold{box-shadow:0 0 0 3px #ffc61a,0 0 0 5px rgba(255,198,26,.4),0 0 12px rgba(255,198,26,.5)}
+.fr-emerald{box-shadow:0 0 0 3px #2ed573,0 0 0 5px rgba(46,213,115,.35),0 0 12px rgba(46,213,115,.45)}
+.fr-rainbow{box-shadow:0 0 0 3px #ff5d73,0 0 0 6px #ffd23f,0 0 0 9px #4dd0ff}
+.fr-aurora{animation:aurora 3s ease-in-out infinite}
+@keyframes aurora{0%,100%{box-shadow:0 0 0 3px #38f0d0,0 0 14px 2px #38f0d0}50%{box-shadow:0 0 0 3px #ff7ad9,0 0 14px 2px #ff7ad9}}
+.avprev{overflow:visible}
+
+/* friends, online dots, trading */
+.avw{position:relative;flex:none;display:block}
+.ondot{position:absolute;right:-1px;bottom:-1px;width:13px;height:13px;border-radius:50%;background:#9aa8b4;border:2px solid var(--panel)}
+.ondot.on{background:#34c47c}
+.dot2{display:inline-block;margin-left:6px;min-width:16px;height:16px;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-size:11px;line-height:16px;text-align:center;padding:0 4px}
+.acts2.col{display:flex;flex-direction:column;gap:6px;flex:none}
+.acts2.col .btn{min-width:110px;flex:none}
+.phero .acts2.col{align-self:flex-start}
