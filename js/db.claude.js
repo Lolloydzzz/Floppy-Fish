@@ -195,3 +195,61 @@ DB.subAdmins = cb => { cb([]); return _none(); };
 DB.subBans = cb => { cb([]); return _none(); };
 DB.subMyBan = cb => { cb(null); return _none(); };
 DB.subAnnouncements = cb => { cb([]); return _none(); };
+
+/* delete this player's saved data (the Claude page has no separate login to remove) */
+DB.deleteAccount = async function () {
+  await DB.db.doc('presence/' + DB.uid).delete().catch(() => {});
+  await DB.db.doc('players/' + DB.uid).delete().catch(() => {});
+  await DB.db.doc('data/users/' + DB.uid + '/save').delete();
+};
+
+
+/* ---------- friends, private messages, online status and trading (same interface as the Firebase file) ----------
+   In the Claude-hosted version these documents are readable by other players of the page (a limit of its rules). */
+DB.pair = fid => [DB.uid, fid].sort().join('_');
+DB.subFriends = cb => DB.sub(DB.db.collection('friends/' + DB.uid + '/with'), cb);
+DB.subSent    = cb => DB.sub(DB.db.collection('friends/' + DB.uid + '/sent'), cb);
+DB.subReqs    = cb => DB.sub(DB.db.collection('reqs/' + DB.uid + '/from'), cb);
+DB.sendReq = async to => { const t = Date.now(); await DB.db.doc('reqs/' + to + '/from/' + DB.uid).set({ t }); await DB.db.doc('friends/' + DB.uid + '/sent/' + to).set({ t }); };
+DB.acceptReq = async from => {
+  const t = Date.now();
+  await DB.db.doc('friends/' + DB.uid + '/with/' + from).set({ t });
+  await DB.db.doc('friends/' + from + '/with/' + DB.uid).set({ t });
+  await DB.db.doc('reqs/' + DB.uid + '/from/' + from).delete().catch(() => {});
+  await DB.db.doc('friends/' + from + '/sent/' + DB.uid).delete().catch(() => {});
+};
+DB.declineReq = async from => { await DB.db.doc('reqs/' + DB.uid + '/from/' + from).delete().catch(() => {}); await DB.db.doc('friends/' + from + '/sent/' + DB.uid).delete().catch(() => {}); };
+DB.cancelReq  = async to => { await DB.db.doc('reqs/' + to + '/from/' + DB.uid).delete().catch(() => {}); await DB.db.doc('friends/' + DB.uid + '/sent/' + to).delete().catch(() => {}); };
+DB.unfriend   = async fid => { await DB.db.doc('friends/' + DB.uid + '/with/' + fid).delete().catch(() => {}); await DB.db.doc('friends/' + fid + '/with/' + DB.uid).delete().catch(() => {}); };
+DB.subDMLast = (fid, cb) => DB.sub(DB.db.collection('dms/' + DB.pair(fid) + '/msgs').orderBy('t', 'desc').limit(1), cb);
+DB.subDM     = (fid, cb) => DB.sub(DB.db.collection('dms/' + DB.pair(fid) + '/msgs').orderBy('t', 'desc').limit(60), cb);
+DB.sendDM    = (fid, text) => DB.db.collection('dms/' + DB.pair(fid) + '/msgs').add({ uid: DB.uid, text: String(text).slice(0, 300), t: Date.now() });
+DB.beat = () => DB.online ? DB.db.doc('presence/' + DB.uid).set({ t: Date.now() }).catch(() => {}) : null;
+DB.subPresence = cb => DB.sub(DB.db.collection('presence').limit(300), cb);
+
+DB.subTrades = cb => DB.sub(DB.db.collection('trades').orderBy('t', 'desc').limit(200), l => cb(l.filter(t => t.from === DB.uid || t.to === DB.uid)));
+DB.offerTrade = async (to, fish, askCoins, swap) => (await DB.db.collection('trades').add({ from: DB.uid, to, fish, askCoins: askCoins || 0, swap: !!swap, status: 'open', t: Date.now() })).id;
+DB.answerTrade = async function (id, action, myFish) {
+  const ref = DB.db.doc('trades/' + id);
+  try {
+    const lease = await ref.acquire({ holder: DB.uid, ttlMs: 8000 });
+    if (!lease.acquired) return { ok: false, err: 'Someone else is answering this offer. Try again.' };
+    const s = await ref.get();
+    if (!s.exists) return { ok: false, err: 'That offer is gone.' };
+    const t = s.data();
+    if (t.status !== 'open') return { ok: false, err: 'That offer is no longer open.' };
+    if (action === 'cancel') {
+      if (t.from !== DB.uid) return { ok: false, err: 'That offer is not yours.' };
+      await ref.update({ status: 'cancelled' }); await DB.sendMail(t.from, { type: 'fish', fish: t.fish, why: 'unsold' });
+      return { ok: true };
+    }
+    if (t.to !== DB.uid) return { ok: false, err: 'That offer is not for you.' };
+    if (action === 'decline') { await ref.update({ status: 'declined' }); await DB.sendMail(t.from, { type: 'fish', fish: t.fish, why: 'unsold' }); return { ok: true }; }
+    if (t.swap && !myFish) return { ok: false, err: 'Pick a fish to give.' };
+    await ref.update({ status: 'done' });
+    if (t.swap) await DB.sendMail(t.from, { type: 'fish', fish: myFish, why: 'trade' });
+    else if (t.askCoins > 0) await DB.sendMail(t.from, { type: 'coins', amt: t.askCoins, why: 'trade', fid: t.fish.fid });
+    await DB.sendMail(DB.uid, { type: 'fish', fish: t.fish, why: 'trade' });
+    return { ok: true };
+  } catch (e) { return { ok: false, err: 'The trade did not go through. Try again.' }; }
+};
