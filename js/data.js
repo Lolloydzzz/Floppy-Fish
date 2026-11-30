@@ -71,36 +71,48 @@ function ctxOf(S) {
   let sp = 0, maxR = -1, locDone = false, big = 0;
   Object.keys(S.book).forEach(id => {
     const f = FISH[id]; if (!f) return;
-    sp++; maxR = Math.max(maxR, f.r); big = Math.max(big, S.book[id].best || 0);
+    if (!f.ev) sp++; maxR = Math.max(maxR, f.r); big = Math.max(big, S.book[id].best || 0);
   });
   LOCS.forEach(L => { if (L.fish.every(f => S.book[f.id])) locDone = true; });
   return { sp, maxR, locDone, big };
 }
 const ACHS = [
-  { id: 'first',  n: 'First Catch',      d: 'Land your first fish',            ck: S => S.st.caught >= 1 },
+  { id: 'first',  n: 'First Catch',      d: 'Land your first fish',            t: 'Rookie', ck: S => S.st.caught >= 1 },
   { id: 'c10',    n: 'Getting Hooked',   d: 'Catch 10 fish',                   ck: S => S.st.caught >= 10 },
-  { id: 'c100',   n: 'Seasoned Angler',  d: 'Catch 100 fish',                  ck: S => S.st.caught >= 100 },
-  { id: 'c500',   n: 'Master Angler',    d: 'Catch 500 fish',                  ck: S => S.st.caught >= 500 },
+  { id: 'c100',   n: 'Seasoned Angler',  d: 'Catch 100 fish',                  t: 'Seasoned', ck: S => S.st.caught >= 100 },
+  { id: 'c500',   n: 'Master Angler',    d: 'Catch 500 fish',                  t: 'Master Angler', ck: S => S.st.caught >= 500 },
   { id: 'sp10',   n: 'Collector',        d: 'Discover 10 species',             ck: (S, c) => c.sp >= 10 },
-  { id: 'sp25',   n: 'Curator',          d: 'Discover 25 species',             ck: (S, c) => c.sp >= 25 },
-  { id: 'loc',    n: 'Local Legend',     d: 'Discover every fish in one water', ck: (S, c) => c.locDone },
+  { id: 'sp25',   n: 'Curator',          d: 'Discover 25 species',             t: 'Curator', ck: (S, c) => c.sp >= 25 },
+  { id: 'loc',    n: 'Local Legend',     d: 'Discover every fish in one water', t: 'Local Legend', ck: (S, c) => c.locDone },
   { id: 'rare',   n: 'Rare Find',        d: 'Catch a rare fish',               ck: (S, c) => c.maxR >= 2 },
-  { id: 'leg',    n: 'Legend Hunter',    d: 'Catch a legendary fish',          ck: (S, c) => c.maxR >= 3 },
-  { id: 'myth',   n: 'Touched by Myth',  d: 'Catch a mythical fish',           ck: (S, c) => c.maxR >= 4 },
-  { id: 'big',    n: 'The Big One',      d: 'Land a fish over 2 metres',       ck: (S, c) => c.big >= 200 },
+  { id: 'leg',    n: 'Legend Hunter',    d: 'Catch a legendary fish',          t: 'Legend Hunter', ck: (S, c) => c.maxR >= 3 },
+  { id: 'myth',   n: 'Touched by Myth',  d: 'Catch a mythical fish',           t: 'Myth Touched', ck: (S, c) => c.maxR >= 4 },
+  { id: 'big',    n: 'The Big One',      d: 'Land a fish over 2 metres',       t: 'Big Catch', ck: (S, c) => c.big >= 200 },
   { id: 'rich',   n: 'Pocket Change',    d: 'Earn 1,000 coins in total',       ck: S => S.st.earned >= 1000 },
-  { id: 'tycoon', n: 'Fish Tycoon',      d: 'Earn 25,000 coins in total',      ck: S => S.st.earned >= 25000 },
-  { id: 'boat',   n: 'Captain',          d: 'Own a Trawler',                   ck: S => S.boat >= 3 },
+  { id: 'tycoon', n: 'Fish Tycoon',      d: 'Earn 25,000 coins in total',      t: 'Tycoon', ck: S => S.st.earned >= 25000 },
+  { id: 'boat',   n: 'Captain',          d: 'Own a Trawler',                   t: 'Captain', ck: S => S.boat >= 3 },
   { id: 'rod',    n: 'Golden Touch',     d: 'Own the Golden Rod',              ck: S => S.rod >= 4 },
   { id: 'bait',   n: 'Bait and Switch',  d: 'Use 25 pieces of bait',           ck: S => S.st.baitUsed >= 25 },
-  { id: 'sail',   n: 'Globetrotter',     d: 'Fish in all 5 waters',            ck: S => Object.keys(S.st.sailed).length >= 5 },
+  { id: 'sail',   n: 'Globetrotter',     d: 'Fish in all 5 waters',            t: 'Globetrotter', ck: S => Object.keys(S.st.sailed).length >= 5 },
   { id: 'sold',   n: 'Gavel Time',       d: 'Sell a fish at auction',          ck: S => S.st.sold >= 1 },
   { id: 'won',    n: 'Winning Bid',      d: 'Win an auction',                  ck: S => S.st.won >= 1 },
   { id: 'post',   n: 'Say Something',    d: 'Write a post',                    ck: S => S.st.posts >= 1 },
   { id: 'chat',   n: 'Chatterbox',       d: 'Send 10 chat messages',           ck: S => S.st.chats >= 10 },
   { id: 'ench',   n: 'Enchanter',        d: 'Max out one enchant',             ck: S => Object.keys(S.ench || {}).some(k => S.ench[k] >= 5) },
-  { id: 'reborn', n: 'Reborn',           d: 'Rebirth for the first time',      ck: S => (S.pres || 0) >= 1 },
-  { id: 'aqua',   n: 'Aquarist',         d: 'Place 3 things in your aquarium', ck: S => !!(S.aq && S.aq.decor.length >= 3) }
+  { id: 'reborn', n: 'Reborn',           d: 'Rebirth for the first time',      t: 'Reborn', ck: S => (S.pres || 0) >= 1 },
+  { id: 'c1000', n: 'Legendary Angler', d: 'Catch 1,000 fish', t: 'Legendary', ck: S => S.st.caught >= 1000 },
+  { id: 'sp35',   n: 'Completionist',    d: 'Discover every regular species', t: 'Completionist', ck: (S, c) => c.sp >= TOTAL },
+  { id: 'streak7', n: 'Dedicated',        d: 'Log in 7 days in a row',          t: 'Dedicated', ck: S => (S.streak && S.streak.best >= 7) },
+  { id: 'quest10', n: 'Quest Runner',     d: 'Finish 10 daily quests',          t: 'Quest Runner', ck: S => S.st.quests >= 10 },
+  { id: 'night',  n: 'Night Owl',        d: 'Catch a fish at night',           t: 'Night Owl', ck: S => S.st.night >= 1 },
+  { id: 'rain',   n: 'Rainy Day',        d: 'Catch 5 fish while it rains',     t: 'Rainmaker', ck: S => S.st.rain >= 5 },
+  { id: 'event',  n: 'Festival Fan',     d: 'Catch a festival fish',           t: 'Festival Star', ck: S => S.st.event >= 1 },
+  { id: 'tour',   n: 'Contest Winner',   d: 'Place in the top 3 of a daily contest', t: 'Champion', ck: S => S.st.tour >= 1 },
+  { id: 'crew',   n: 'Team Player',      d: 'Join a crew',                     t: 'Crewmate', ck: S => !!S.crew },
+  { id: 'trade',  n: 'Dealmaker',        d: 'Complete a trade with a friend',  t: 'Dealmaker', ck: S => S.st.trades >= 1 },
+  { id: 'gift',   n: 'Generous Soul',    d: 'Send a coin gift to a friend',    t: 'Generous', ck: S => S.st.gifts >= 1 },
+  { id: 'share',  n: 'Show-off',         d: 'Share a catch on the Feed',       t: 'Show-off', ck: S => S.st.shared >= 1 },
+  { id: 'aqua',   n: 'Aquarist',         d: 'Place 3 things in your aquarium', t: 'Aquarist', ck: S => !!(S.aq && S.aq.decor.length >= 3) }
 ];
 const ACH = {}; ACHS.forEach(a => { ACH[a.id] = a; });
 
@@ -483,3 +495,81 @@ const UNLOCKS = {
   rainbow: { t: 'Rebirth once',           ck: S => (S.pres || 0) >= 1 },
   aurora:  { t: 'Catch a mythical fish',  ck: (S, c) => c.maxR >= 4 }
 };
+
+
+/* ---------- weather, day and night ---------- */
+/* Weather follows the real clock: the same for everyone, and it changes every 3 hours. */
+function skyNow(d) {
+  d = d || new Date(); const h = d.getHours() + d.getMinutes() / 60;
+  const ph = h >= 19.5 || h < 5 ? 'night' : h >= 17.5 ? 'dusk' : h < 7 ? 'dawn' : 'day';
+  const blk = Math.floor(d.getTime() / 10800000); let x = (blk * 2654435761) >>> 0; x ^= x >>> 15; x = (x * 2246822519) >>> 0; const r = (x % 100) / 100;
+  const wx = r < .22 ? 'rain' : r < .36 ? 'fog' : 'clear';
+  const nm = { night: 'Night', dusk: 'Sunset', dawn: 'Dawn', day: 'Day' }[ph];
+  return { ph, wx, label: (wx === 'rain' ? 'Rainy ' : wx === 'fog' ? 'Foggy ' : 'Clear ') + nm.toLowerCase() };
+}
+/* some fish only like certain conditions: they bite far more often then, and rarely otherwise */
+const WHEN = { pond4: 'rain', pond5: 'night', river4: 'rain', river5: 'fog', lake4: 'dusk', lake5: 'night', reef4: 'dusk', reef3: 'day' };
+const WHEN_TXT = { rain: 'when it rains', night: 'at night', fog: 'in fog', dusk: 'at sunset or dawn', day: 'in the daytime' };
+function whenOk(f, sk) {
+  const w = WHEN[f.id]; if (!w) return true;
+  if (w === 'rain' || w === 'fog') return sk.wx === w;
+  if (w === 'dusk') return sk.ph === 'dusk' || sk.ph === 'dawn';
+  return sk.ph === w;
+}
+
+/* ---------- weekend festival: two extra fish that can bite in any water ---------- */
+const EVENT_FISH = [
+  { id: 'ev0', loc: 'event', ev: 1, name: 'Lantern Koi', r: 3, col: '#ffa63d', base: 900, min: 50, max: 110 },
+  { id: 'ev1', loc: 'event', ev: 1, name: 'Festival Dragonet', r: 4, col: '#ff7ab8', base: 16000, min: 60, max: 150 }
+];
+EVENT_FISH.forEach(f => { FISH[f.id] = f; });
+SP.ev0 = { a: 'carp', p: 'moon', c2: '#d9531e', bl: '#fff1c9', x: 'barbels', fc: '#ffd27a' };
+SP.ev1 = { a: 'disc', p: 'siren', bl: '#fff2fa', x: 'ribbons', fc: '#ffb3dc' };
+function eventNow(d) { d = d || new Date(); const w = d.getDay(); return w === 6 || w === 0; }
+
+/* ---------- fish log text ---------- */
+const FLAVOR = ['A common sight that every angler knows.', 'Not hard to find, but always a nice surprise.', 'A prize catch. Anglers tell stories about these.', 'A legend of these waters. Few people ever see one.', 'A myth. Some say it only exists in stories.'];
+function descOf(f) {
+  const L = LOCS.filter(l => l.id === f.loc)[0];
+  let t = FLAVOR[f.r] + ' ' + (L ? 'Lives in ' + L.n + '.' : 'Only shows up during the weekend festival.') + ' Grows from ' + fmtSize(f.min) + ' to ' + fmtSize(f.max) + '.';
+  if (WHEN[f.id]) t += ' Bites best ' + WHEN_TXT[WHEN[f.id]] + '.';
+  return t;
+}
+
+/* ---------- daily quests ---------- */
+const QUESTS = [
+  { id: 'catch',  t: n => 'Catch ' + n + ' fish', ev: 'catch', n: [5, 8, 12], r: [60, 110, 180] },
+  { id: 'rare',   t: n => 'Catch ' + n + ' rare or better fish', ev: 'rare', n: [1, 2], r: [120, 220] },
+  { id: 'sell',   t: n => 'Sell ' + n + ' fish', ev: 'sell', n: [3, 5], r: [70, 120] },
+  { id: 'earn',   t: n => 'Earn ' + n + ' coins', ev: 'earn', n: [300, 800, 2000], r: [80, 150, 260] },
+  { id: 'big',    t: n => 'Catch a fish over ' + n + ' cm', ev: 'big', n: [40, 70], r: [90, 160] },
+  { id: 'loc',    t: n => 'Catch fish in ' + n + ' different waters', ev: 'loc', n: [2, 3], r: [100, 170] },
+  { id: 'bait',   t: n => 'Use ' + n + ' pieces of bait', ev: 'bait', n: [2, 4], r: [60, 110] }
+];
+const STREAK_COINS = [50, 80, 120, 170, 230, 300, 500];
+
+/* ---------- cosmetics (bought in the Shop, Style section) ---------- */
+const COS = {
+  boat: [
+    { id: 'b0', n: 'Classic', price: 0 },
+    { id: 'b1', n: 'Sakura Pink', price: 600, hull: '#ff9ec0' },
+    { id: 'b2', n: 'Mint Fresh', price: 900, hull: '#5fd0a8' },
+    { id: 'b3', n: 'Midnight', price: 1500, hull: '#4a4fa8' },
+    { id: 'b4', n: 'Sunset Gold', price: 3200, hull: '#f2a93b', gold: 1 }
+  ],
+  fx: [
+    { id: 'f0', n: 'None', price: 0 },
+    { id: 'f1', n: 'Sparkle Tip', price: 500, k: 'spark' },
+    { id: 'f2', n: 'Flame Tip', price: 1200, k: 'flame' },
+    { id: 'f3', n: 'Rainbow Rod', price: 2200, k: 'rainbow' },
+    { id: 'f4', n: 'Aurora Glow', price: 4000, k: 'aurora' }
+  ],
+  trail: [
+    { id: 't0', n: 'None', price: 0 },
+    { id: 't1', n: 'Bubbles', price: 400, k: 'bubble' },
+    { id: 't2', n: 'Stars', price: 900, k: 'star' },
+    { id: 't3', n: 'Hearts', price: 1400, k: 'heart' },
+    { id: 't4', n: 'Petals', price: 1800, k: 'petal' }
+  ]
+};
+const COSN = {}; Object.keys(COS).forEach(k => COS[k].forEach(c => { COSN[c.id] = c; }));
