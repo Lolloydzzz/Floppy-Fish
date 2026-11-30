@@ -1032,6 +1032,15 @@ async function doDelete() {
 }
 
 /* ---------- modal ---------- */
+/* "Are you sure?" box that sits on top of everything, so it also works inside other windows */
+function askConfirm(title, text, yes, cb) {
+  const old = $('#cfm'); if (old) old.remove();
+  const d = document.createElement('div'); d.id = 'cfm';
+  d.innerHTML = '<div class="in" role="alertdialog" aria-modal="true" aria-labelledby="cfmT"><h2 id="cfmT"></h2><p class="muted"></p><div class="acts"><button type="button" class="btn" data-cfm="no">Keep it</button><button type="button" class="btn danger" data-cfm="yes"></button></div></div>';
+  d.querySelector('h2').textContent = title; d.querySelector('p').textContent = text; d.querySelector('[data-cfm=yes]').textContent = yes || 'Delete';
+  d.addEventListener('click', e => { const b = e.target.closest('[data-cfm]'); if (!b && e.target !== d) return; d.remove(); if (b && b.dataset.cfm === 'yes') cb(); });
+  document.body.appendChild(d); d.querySelector('[data-cfm=no]').focus();
+}
 function openModal(title, html) { $('#modalTitle').textContent = title; $('#modalBody').innerHTML = html; $('#modal').hidden = false; $('#modal .in').scrollTop = 0; }
 function closeModal() { ADM = false; AQM = false; DLY = false; LGOPEN = false; if (CTU) { CTU(); CTU = null; } CT = null; RP = null; if (DMU) { DMU(); DMU = null; } DMF = null; TR = null; $('#modal').hidden = true; $('#modalBody').innerHTML = ''; CM = null; AUC = null; SH = null; AC = null; if (AV && AV.root === $('#modal')) AV = null; }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
@@ -1067,7 +1076,7 @@ const ACT = {
     const t = $('#postText').value.trim(); if (!t || muted() || slow('post')) return;
     try { await DB.addPost(t); $('#postText').value = ''; S.st.posts++; checkAch(); persist(); toast('Posted.'); } catch (e) { toast('Post failed. Try again.'); }
   },
-  'post-del': async a => { try { await DB.delPost(a.dataset.id); } catch (e) { toast('Could not delete.'); } },
+  'post-del': a => askConfirm('Delete this post?', 'This also removes it from the Feed for everyone. You cannot undo it.', 'Delete post', async () => { try { await DB.delPost(a.dataset.id); toast('Post deleted.'); } catch (e) { toast('Could not delete.'); } }),
   react: async a => {
     if (muted()) return;
     const id = a.dataset.id, v = +a.dataset.v, mine = NET.reacts.filter(r => r.post === id && r.uid === DB.uid)[0];
@@ -1086,7 +1095,7 @@ const ACT = {
       if (po && po.uid !== DB.uid) DB.sendMail(po.uid, { type: 'note', kind: 'comment', post: CM, text: nameOf(DB.uid) + ' commented: "' + t.slice(0, 70) + '"' }).catch(() => {});
     } catch (e) { toast('Comment failed.'); }
   },
-  'cm-del': async a => { try { await DB.delComment(a.dataset.id); } catch (e) { toast('Could not delete.'); } },
+  'cm-del': a => askConfirm('Delete this comment?', 'You cannot undo it.', 'Delete comment', async () => { try { await DB.delComment(a.dataset.id); } catch (e) { toast('Could not delete.'); } }),
   profile: a => openProfile(a.dataset.id),
   'pv-close': () => closePV(),
   'edit-profile': () => editProfile(),
@@ -1130,7 +1139,7 @@ const ACT = {
   'adm-gift': () => { const uid = $('#gplayer').value, n = Math.floor(+$('#gamt').value); if (!uid || !(n >= 1 && n <= 1000000)) { toast('Pick a player and 1 to 1,000,000 coins.'); return; } tryAdmin(() => DB.gift(uid, n), 'Sent ' + n.toLocaleString() + ' coins to ' + nameOf(uid) + '.'); },
   'adm-ban': () => { const uid = $('#bplayer').value; if (!uid) return; if (NET.admins[uid]) { toast('You cannot mute another admin.'); return; } tryAdmin(() => DB.ban(uid, nameOf(uid), $('#breason').value.trim()), nameOf(uid) + ' is muted.'); },
   'adm-unban': a => tryAdmin(() => DB.unban(a.dataset.id), 'Player unmuted.'),
-  'chat-del': a => tryAdmin(() => DB.delChat(a.dataset.id)),
+  'chat-del': a => askConfirm('Delete this chat message?', 'It will disappear for everyone.', 'Delete message', () => tryAdmin(() => DB.delChat(a.dataset.id))),
   'fr-add': async a => { if (muted()) return; try { await DB.sendReq(a.dataset.id); toast('Friend request sent.'); } catch (e) { toast('Could not send the request.'); } },
   'fr-cancel': async a => { try { await DB.cancelReq(a.dataset.id); toast('Request cancelled.'); } catch (e) { toast('Could not cancel.'); } },
   'fr-accept': async a => { try { await DB.acceptReq(a.dataset.id); toast('You are now friends with ' + nameOf(a.dataset.id) + '.'); FX.play('ach'); } catch (e) { toast('Could not accept the request.'); } },
@@ -1804,7 +1813,7 @@ Object.assign(ACT, {
   'crew-del': a => tryAdmin(() => DB.delCrew(a.dataset.id), 'Crew deleted.'),
   'want-new': () => wantNew(),
   'want-go': async () => { if (muted()) return; try { await DB.addWant($('#wfish').value, $('#wnote').value.trim()); closeModal(); toast('Wish posted.'); } catch (e) { toast('Could not post that.'); } },
-  'want-del': a => tryAdmin(() => DB.delWant(a.dataset.id), 'Removed.'),
+  'want-del': a => askConfirm('Remove this wish?', 'It will be taken off the wanted board.', 'Remove', () => tryAdmin(() => DB.delWant(a.dataset.id), 'Removed.')),
   'want-offer': a => {
     const fid = a.dataset.fid, i = S.bag.findIndex(f => f.fid === fid);
     if (i < 0) { toast('You do not have a ' + FISH[fid].name + ' in your bag.'); return; }
