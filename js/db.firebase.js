@@ -130,7 +130,7 @@ DB.subVisits   = cb => DB.sub(DB.fs.collection('visits/' + DB.uid + '/by').order
 
 /* ---------- chat, posts, comments, reactions ---------- */
 DB.sendChat   = (text, sys) => DB.fs.collection('chat').add({ uid: DB.uid, text: String(text).slice(0, 300), t: Date.now(), sys: sys ? 1 : 0 });
-DB.addPost    = text => DB.fs.collection('posts').add({ uid: DB.uid, text: String(text).slice(0, 500), t: Date.now() });
+DB.addPost    = (text, extra) => DB.fs.collection('posts').add(Object.assign({ uid: DB.uid, text: String(text).slice(0, 500), t: Date.now() }, extra || {}));
 DB.delPost    = id => DB.fs.doc('posts/' + id).delete();
 DB.addComment = (post, text) => DB.fs.collection('comments').add({ post, uid: DB.uid, text: String(text).slice(0, 300), t: Date.now() });
 DB.delComment = id => DB.fs.doc('comments/' + id).delete();
@@ -244,6 +244,7 @@ DB.deleteAccount = async function () {
     const q = await DB.fs.collection(col).get().catch(() => null);
     if (q) await Promise.all(q.docs.map(d => d.ref.delete().catch(() => {})));
   }
+  { const w = await DB.fs.collection('wants').where('uid', '==', uid).get().catch(() => null); if (w) await Promise.all(w.docs.map(d => d.ref.delete().catch(() => {}))); }
   await DB.fs.doc('players/' + uid).delete().catch(() => {});
   await DB.fs.doc('presence/' + uid).delete().catch(() => {});
   await DB.fs.doc('saves/' + uid).delete();
@@ -331,3 +332,41 @@ DB.answerTrade = async function (id, action, myFish) {
     });
   } catch (e) { return { ok: false, err: 'The trade did not go through. Try again.' }; }
 };
+
+/* ---------- daily contest, crews, wanted board, reports ---------- */
+DB.subTourney = (key, cb) => DB.sub(DB.fs.collection('tourney/' + key + '/entries').orderBy('size', 'desc').limit(20), cb);
+DB.getTourney = async key => { const q = await DB.fs.collection('tourney/' + key + '/entries').orderBy('size', 'desc').limit(20).get(); return q.docs.map(d => Object.assign({ id: d.id }, d.data())); };
+DB.submitTourney = (key, e) => DB.fs.doc('tourney/' + key + '/entries/' + DB.uid).set(Object.assign({ uid: DB.uid, t: Date.now() }, e));
+
+DB.subCrews = cb => DB.sub(DB.fs.collection('crews').orderBy('t', 'desc').limit(40), cb);
+DB.subCrewMembers = (cid, cb) => DB.sub(DB.fs.collection('crews/' + cid + '/m'), cb);
+DB.subCrewChat = (cid, cb) => DB.sub(DB.fs.collection('crews/' + cid + '/chat').orderBy('t', 'desc').limit(60), cb);
+DB.createCrew = async (name, tag, mem) => {
+  const ref = DB.fs.collection('crews').doc(), b = DB.fs.batch();
+  b.set(ref, { name: String(name).slice(0, 20), tag: String(tag).slice(0, 4), owner: DB.uid, t: Date.now(), size: 1 });
+  b.set(ref.collection('m').doc(DB.uid), Object.assign({ uid: DB.uid, t: Date.now(), n: 0, wk: '' }, mem));
+  await b.commit(); return ref.id;
+};
+DB.joinCrew = async (cid, mem) => {
+  const b = DB.fs.batch(), ref = DB.fs.doc('crews/' + cid);
+  b.set(ref.collection('m').doc(DB.uid), Object.assign({ uid: DB.uid, t: Date.now(), n: 0, wk: '' }, mem));
+  b.update(ref, { size: firebase.firestore.FieldValue.increment(1) });
+  await b.commit();
+};
+DB.leaveCrew = async (cid, last) => {
+  const ref = DB.fs.doc('crews/' + cid), b = DB.fs.batch();
+  b.delete(ref.collection('m').doc(DB.uid));
+  if (last) b.delete(ref); else b.update(ref, { size: firebase.firestore.FieldValue.increment(-1) });
+  await b.commit();
+};
+DB.bumpCrew = (cid, wk, n) => DB.fs.doc('crews/' + cid + '/m/' + DB.uid).update({ wk, n });
+DB.sendCrewChat = (cid, text) => DB.fs.collection('crews/' + cid + '/chat').add({ uid: DB.uid, text: String(text).slice(0, 300), t: Date.now() });
+DB.delCrew = cid => DB.fs.doc('crews/' + cid).delete();
+
+DB.subWants = cb => DB.sub(DB.fs.collection('wants').orderBy('t', 'desc').limit(40), cb);
+DB.addWant = (fid, note) => DB.fs.collection('wants').add({ uid: DB.uid, fid, note: String(note || '').slice(0, 80), t: Date.now() });
+DB.delWant = id => DB.fs.doc('wants/' + id).delete();
+
+DB.report = r => DB.fs.collection('reports').add(Object.assign({ by: DB.uid, t: Date.now() }, r));
+DB.getReports = async () => { const q = await DB.fs.collection('reports').orderBy('t', 'desc').limit(50).get(); return q.docs.map(d => Object.assign({ id: d.id }, d.data())); };
+DB.delReport = id => DB.fs.doc('reports/' + id).delete();
