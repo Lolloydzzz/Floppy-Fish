@@ -6,7 +6,7 @@
 <title>Floppy Fish</title>
 <script>
 /* if the game cannot start, say why on the loading screen instead of staying on "Connecting..." */
-window.__INDEX_V = 3;          // app.js checks this, so an old index.html is noticed
+window.__INDEX_V = 4;          // app.js checks this, so an old index.html is noticed
 window.__bootErrs = [];
 function __showBoot() {
   var m = document.getElementById('bootmsg'), b = document.getElementById('boot');
@@ -125,6 +125,7 @@ document.addEventListener('DOMContentLoaded', __showBoot);
         <button class="btn primary" id="mainbtn" type="button"></button>
         <div class="chips" id="baitRow" role="group" aria-label="Bait"></div>
         <div class="hint" id="hint"></div>
+        <div class="chips todayrow" id="todayRow" role="group" aria-label="Today"></div>
       </div>
 
       <div class="tab" id="t-bag"><div id="bagView" class="stack"></div></div>
@@ -137,6 +138,7 @@ document.addEventListener('DOMContentLoaded', __showBoot);
           <button type="button" data-act="stab" data-id="chat">Chat</button>
           <button type="button" data-act="stab" data-id="people">People</button>
           <button type="button" data-act="stab" data-id="friends">Friends</button>
+          <button type="button" data-act="stab" data-id="crew">Crew</button>
         </div>
         <div class="stack" id="s-feed">
           <div class="card compose">
@@ -155,6 +157,7 @@ document.addEventListener('DOMContentLoaded', __showBoot);
           </form>
         </div>
         <div class="stack" id="s-friends" hidden></div>
+        <div class="stack" id="s-crew" hidden></div>
         <div class="stack" id="s-people" hidden>
           <label for="psearch" class="sr">Search players</label>
           <input type="search" id="psearch" class="search" placeholder="Search players">
@@ -183,6 +186,7 @@ document.addEventListener('DOMContentLoaded', __showBoot);
       <button class="btn primary" id="sell" type="button"></button>
       <button class="btn" id="keep" type="button"></button>
     </div>
+    <button class="link" id="shareBtn" type="button" hidden>Share on the Feed</button>
   </div>
 </div>
 
