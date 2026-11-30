@@ -25,7 +25,11 @@ DB.RULES = [
   { path: 'players', read: 'view', write: 'owner' },
   { path: 'players/{self}', read: 'view', write: 'interact' },
   { path: 'mail', read: 'interact', write: 'interact' },
-  { path: 'visits', read: 'interact', write: 'interact' }
+  { path: 'visits', read: 'interact', write: 'interact' },
+  { path: 'tourney', read: 'interact', write: 'interact' },
+  { path: 'crews', read: 'interact', write: 'interact' },
+  { path: 'wants', read: 'interact', write: 'interact' },
+  { path: 'reports', read: 'interact', write: 'interact' }
 ];
 
 DB.init = async function () {
@@ -104,7 +108,7 @@ DB.subVisits   = cb => DB.sub(DB.db.collection('visits/' + DB.uid + '/by').order
 
 /* ---------- chat, posts, comments, reactions ---------- */
 DB.sendChat    = (text, sys) => DB.db.collection('chat').add({ uid: DB.uid, text: String(text).slice(0, 300), t: Date.now(), sys: sys ? 1 : 0 });
-DB.addPost     = text => DB.db.collection('posts').add({ uid: DB.uid, text: String(text).slice(0, 500), t: Date.now() });
+DB.addPost     = (text, extra) => DB.db.collection('posts').add(Object.assign({ uid: DB.uid, text: String(text).slice(0, 500), t: Date.now() }, extra || {}));
 DB.delPost     = id => DB.db.doc('posts/' + id).delete();
 DB.addComment  = (post, text) => DB.db.collection('comments').add({ post, uid: DB.uid, text: String(text).slice(0, 300), t: Date.now() });
 DB.delComment  = id => DB.db.doc('comments/' + id).delete();
@@ -253,3 +257,38 @@ DB.answerTrade = async function (id, action, myFish) {
     return { ok: true };
   } catch (e) { return { ok: false, err: 'The trade did not go through. Try again.' }; }
 };
+
+/* ---------- daily contest, crews, wanted board, reports (same interface as the Firebase file) ---------- */
+DB.subTourney = (key, cb) => DB.sub(DB.db.collection('tourney/' + key + '/entries'), l => cb(l.sort((a, b) => b.size - a.size).slice(0, 20)));
+DB.getTourney = async key => { const q = await DB.db.collection('tourney/' + key + '/entries').get(); return q.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.size - a.size).slice(0, 20); };
+DB.submitTourney = (key, e) => DB.db.doc('tourney/' + key + '/entries/' + DB.uid).set(Object.assign({ uid: DB.uid, t: Date.now() }, e));
+
+DB.subCrews = cb => DB.sub(DB.db.collection('crews').orderBy('t', 'desc').limit(40), cb);
+DB.subCrewMembers = (cid, cb) => DB.sub(DB.db.collection('crews/' + cid + '/m'), cb);
+DB.subCrewChat = (cid, cb) => DB.sub(DB.db.collection('crews/' + cid + '/chat').orderBy('t', 'desc').limit(60), cb);
+DB.createCrew = async (name, tag, mem) => {
+  const ref = await DB.db.collection('crews').add({ name: String(name).slice(0, 20), tag: String(tag).slice(0, 4), owner: DB.uid, t: Date.now(), size: 1 });
+  await DB.db.doc('crews/' + ref.id + '/m/' + DB.uid).set(Object.assign({ uid: DB.uid, t: Date.now(), n: 0, wk: '' }, mem));
+  return ref.id;
+};
+DB.joinCrew = async (cid, mem) => {
+  await DB.db.doc('crews/' + cid + '/m/' + DB.uid).set(Object.assign({ uid: DB.uid, t: Date.now(), n: 0, wk: '' }, mem));
+  const s = await DB.db.doc('crews/' + cid).get(); if (s.exists) await DB.db.doc('crews/' + cid).update({ size: (s.data().size || 0) + 1 });
+};
+DB.leaveCrew = async (cid, last) => {
+  await DB.db.doc('crews/' + cid + '/m/' + DB.uid).delete();
+  if (last) { await DB.db.doc('crews/' + cid).delete(); return; }
+  const s = await DB.db.doc('crews/' + cid).get(); if (s.exists) await DB.db.doc('crews/' + cid).update({ size: Math.max(0, (s.data().size || 1) - 1) });
+};
+DB.bumpCrew = (cid, wk, n) => DB.db.doc('crews/' + cid + '/m/' + DB.uid).update({ wk, n });
+DB.sendCrewChat = (cid, text) => DB.db.collection('crews/' + cid + '/chat').add({ uid: DB.uid, text: String(text).slice(0, 300), t: Date.now() });
+DB.delCrew = cid => DB.db.doc('crews/' + cid).delete();
+
+DB.subWants = cb => DB.sub(DB.db.collection('wants').orderBy('t', 'desc').limit(40), cb);
+DB.addWant = (fid, note) => DB.db.collection('wants').add({ uid: DB.uid, fid, note: String(note || '').slice(0, 80), t: Date.now() });
+DB.delWant = id => DB.db.doc('wants/' + id).delete();
+
+DB.report = r => DB.db.collection('reports').add(Object.assign({ by: DB.uid, t: Date.now() }, r));
+DB.getReports = async () => { const q = await DB.db.collection('reports').orderBy('t', 'desc').limit(50).get(); return q.docs.map(d => Object.assign({ id: d.id }, d.data())); };
+DB.delReport = id => DB.db.doc('reports/' + id).delete();
+DB.gift = (uid, amt) => DB.sendMail(uid, { type: 'coins', amt, why: 'gift' });
