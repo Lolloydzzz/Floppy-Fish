@@ -43,6 +43,7 @@ const FX = (() => {
     coin: () => { tone(1318, 0, .1, 'square', .1); tone(1760, .07, .22, 'square', .1); },
     note: () => { tone(NOTE.g5, 0, .12, 'sine', .22); tone(NOTE.c6, .1, .2, 'sine', .22); },
     ach: () => { [NOTE.e5, NOTE.g5, NOTE.c6, NOTE.e6].forEach((f, i) => tone(f, i * .1, .3, 'triangle', .22)); },
+    splash: () => { noise(0, .3, .35, 2800, 500); tone(480, 0, .09, 'sine', .08, 180); },
     click: () => { tone(900, 0, .04, 'square', .05); },
     error: () => { tone(200, 0, .14, 'square', .1); tone(150, .12, .18, 'square', .1); }
   };
