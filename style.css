@@ -210,7 +210,7 @@ button.ach{font:inherit;color:inherit;text-align:left;border:0;width:100%}
 .cm .t{overflow-wrap:anywhere;font-weight:600}
 .cm .n{font-size:12px;color:var(--mute)}
 #toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:99px;font-weight:800;font-size:14px;z-index:40;max-width:90vw;text-align:center;pointer-events:none}
-@media (prefers-reduced-motion:reduce){*:not(.tank):not(.tank *){animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){*:not(.tank):not(.tank *):not(.ptable *){animation:none!important;transition:none!important}}
 
 /* profile page: header card, titled panels, tables, two columns on wide screens */
 .avc.xxl{width:104px;height:104px;border-radius:18px;padding:16px 12px}
@@ -404,3 +404,112 @@ nav button.on{background:rgba(255,255,255,.92);color:#2b3b9c;text-shadow:none}
 .acts2.col{display:flex;flex-direction:column;gap:6px;flex:none}
 .acts2.col .btn{min-width:110px;flex:none}
 .phero .acts2.col{align-self:flex-start}
+
+/* ---------- moving bubbles and gently swimming display-case fish ---------- */
+body::before{animation:bubsway 9s ease-in-out infinite alternate}
+@keyframes bubsway{from{transform:translateY(14px)}to{transform:translateY(-18px)}}
+body::after{content:"";position:fixed;left:0;right:0;top:0;height:200vh;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(circle closest-side,rgba(255,255,255,.55) 0,rgba(190,225,255,.22) 72%,transparent 100%) 12% 20%/14px 14px no-repeat,
+    radial-gradient(circle closest-side,rgba(255,255,255,.5) 0,rgba(190,225,255,.2) 72%,transparent 100%) 27% 58%/9px 9px no-repeat,
+    radial-gradient(circle closest-side,rgba(255,255,255,.55) 0,rgba(190,225,255,.22) 72%,transparent 100%) 44% 82%/18px 18px no-repeat,
+    radial-gradient(circle closest-side,rgba(255,255,255,.5) 0,rgba(190,225,255,.2) 72%,transparent 100%) 61% 35%/11px 11px no-repeat,
+    radial-gradient(circle closest-side,rgba(255,255,255,.55) 0,rgba(190,225,255,.22) 72%,transparent 100%) 76% 70%/16px 16px no-repeat,
+    radial-gradient(circle closest-side,rgba(255,255,255,.5) 0,rgba(190,225,255,.2) 72%,transparent 100%) 90% 46%/10px 10px no-repeat,
+    radial-gradient(circle closest-side,rgba(255,255,255,.5) 0,rgba(190,225,255,.2) 72%,transparent 100%) 6% 92%/12px 12px no-repeat;
+  background-size:14px 14px,9px 9px,18px 18px,11px 11px,16px 16px,10px 10px,12px 12px;
+  animation:bubrise 26s linear infinite}
+@keyframes bubrise{from{transform:translateY(0)}to{transform:translateY(-100vh)}}
+.ptable .pic2 svg{animation:fishswim 3.6s ease-in-out infinite alternate;transform-origin:50% 50%}
+.ptable tr:nth-child(2n) .pic2 svg{animation-duration:4.4s;animation-delay:-1.3s}
+.ptable tr:nth-child(3n) .pic2 svg{animation-duration:3.9s;animation-delay:-2.2s}
+@keyframes fishswim{0%{transform:translate(-5px,2px) rotate(-3deg)}50%{transform:translate(0,-3px) rotate(1deg)}100%{transform:translate(5px,2px) rotate(3deg)}}
+
+/* ---------- anime fishing tab ---------- */
+#scene{height:250px;border:3px solid #26304f;box-shadow:0 0 0 3px rgba(255,255,255,.55),0 6px 14px rgba(20,30,80,.35)}
+#t-fish .chip{border:2px solid #26304f;box-shadow:0 2px 0 rgba(38,48,79,.5);font-family:var(--f-display);letter-spacing:.02em}
+#t-fish .chip.on{background:linear-gradient(#ffd1e0,#ff8fb1);color:#4a1230;box-shadow:0 2px 0 #26304f}
+#status{background:var(--panel);border:2px solid #26304f;border-radius:16px;padding:8px 14px;position:relative;box-shadow:0 3px 0 rgba(38,48,79,.45);display:flex;align-items:center;justify-content:center}
+#status:empty{visibility:hidden}
+#status::before{content:"";position:absolute;top:-8px;left:34px;width:12px;height:12px;background:var(--panel);border-left:2px solid #26304f;border-top:2px solid #26304f;transform:rotate(45deg)}
+#mainbtn{background:linear-gradient(#ff9ab8,#ff4f7b 60%,#e43868);color:#fff;border:3px solid #fff;box-shadow:0 0 0 3px #26304f,0 6px 0 3px #26304f;letter-spacing:.04em;text-shadow:0 2px 0 #b01f4b,-1px -1px 0 #b01f4b,1px -1px 0 #b01f4b}
+#mainbtn:active{transform:translateY(4px);box-shadow:0 0 0 3px #26304f,0 2px 0 3px #26304f}
+#mainbtn.bite{background:linear-gradient(#fff2a8,#ffcc33);color:#5a3a00;text-shadow:0 2px 0 #fff6;border-color:#fff}
+.bar{border:2px solid #26304f}
+
+/* ---------- daily, log, festival ---------- */
+.todayrow{justify-content:center;flex-wrap:wrap;overflow:visible}
+.todayrow .chip{position:relative}
+.todayrow .chip.hot{background:linear-gradient(#ffd166,#ffb347);color:#3a2a00;box-shadow:none}
+.chip .dot2{margin-left:6px}
+.streak{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:4px 0 12px}
+.sd{background:var(--panel2);border-radius:10px;padding:6px 0;text-align:center;box-shadow:inset 0 0 0 2px var(--line)}
+.sd b{display:block;font-family:var(--f-display);font-size:15px}
+.sd span{font-size:11px;color:var(--mute)}
+.sd.on{background:var(--good);box-shadow:none;color:#06301c}.sd.on span{color:#06301c}
+.sd.now{box-shadow:0 0 0 3px var(--accent)}
+.logd{display:grid;gap:10px;justify-items:center;text-align:center}
+.logd .big{width:min(60%,220px)}
+.logd .rec{width:100%}
+.pill.ttl{background:linear-gradient(90deg,#ffd166,#ff9fc4);color:#3a2a00;margin-left:4px;vertical-align:middle}
+
+/* ---------- crews, contest, wanted board, shared catches ---------- */
+.seg button{font-size:14px;padding:9px 2px}
+@media (max-width:420px){.seg button{font-size:12.5px}}
+.prow2.meh{box-shadow:inset 0 0 0 2px var(--accent)}
+.prow2 b{overflow:hidden;text-overflow:ellipsis}
+.shared{display:flex;gap:12px;align-items:center;background:var(--panel2);border-radius:12px;padding:8px 10px;box-shadow:inset 0 0 0 2px var(--line)}
+.shared .pic{width:80px;height:54px}
+#sheet #shareBtn{justify-self:center;font-size:14px}
+.link.xdel{color:var(--mute);margin-left:6px}
+
+.tut{display:grid;gap:14px;justify-items:center;text-align:center}
+.tut .pip{animation:flop 2.6s ease-in-out infinite}
+.tut .bubble{background:var(--panel2);border-radius:20px;padding:14px 16px;box-shadow:inset 0 0 0 2px var(--line);position:relative}
+.tut .bubble:before{content:"";position:absolute;top:-9px;left:50%;margin-left:-9px;width:18px;height:18px;background:var(--panel2);transform:rotate(45deg);box-shadow:-2px -2px 0 0 var(--line)}
+.tut .bubble h3{margin-bottom:6px;font-size:20px}
+.tut .dots{display:flex;gap:6px}.tut .dots i{width:9px;height:9px;border-radius:50%;background:var(--line)}.tut .dots i.on{background:var(--accent)}
+.tut .acts{width:100%}
+.pipcard{display:flex;gap:12px;align-items:center}
+
+/* ---------- anime pass: glossy pills, sparkles, softer cards, bouncy tabs ---------- */
+.btn{border-radius:99px;padding:11px 18px;background-image:linear-gradient(#ffffff,#e6eef7);box-shadow:inset 0 0 0 2px var(--line),0 2px 0 rgba(90,130,175,.35)}
+.btn:active{transform:translateY(2px);box-shadow:inset 0 0 0 2px var(--line)}
+.btn.primary{background-image:linear-gradient(#ff8a83 0,#e84a44 55%,#d03a35 100%);box-shadow:0 4px 0 #a52f2b,inset 0 2px 0 rgba(255,255,255,.4)}
+.btn.primary:active{box-shadow:0 1px 0 #a52f2b,inset 0 2px 0 rgba(255,255,255,.3)}
+.btn.sm{padding:8px 14px}
+.btn.danger{background-image:linear-gradient(#ff8a83,#d23b3b)}
+.chip{background-image:linear-gradient(#ffffff,#e4edf7);box-shadow:inset 0 0 0 2px var(--line),0 2px 0 rgba(90,130,175,.3)}
+.chip.on{background-image:linear-gradient(#4a63d8,#2f43b0);color:#fff;box-shadow:0 2px 0 #1d2a78,inset 0 1px 0 rgba(255,255,255,.35)}
+.card,.row,.post,.auc,.spec,.prow2,.ach,.phero,.panel,.shared{border-radius:20px}
+.row,.card,.post,.auc,.spec,.prow2{box-shadow:inset 0 0 0 2px var(--line),0 3px 0 rgba(110,150,195,.28)}
+.panel{border-radius:20px;border-color:#e0605b}
+.ph2{border-radius:0;background-image:linear-gradient(#ff7d77,#d8423d 60%,#c53a36);position:relative}
+.ph2 h3:before,.h h2:before{content:"\2726";margin-right:7px;color:#ffe27a;font-size:.8em;text-shadow:0 0 6px rgba(255,226,122,.8)}
+.h h2:before{color:#f0a028;text-shadow:none}
+.h{border-bottom:0;padding-bottom:6px;position:relative}
+.h:after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;border-radius:4px;background:linear-gradient(90deg,#3b4cb4,#6f8ef0 45%,#ff9fc4 75%,rgba(255,159,196,0))}
+nav{gap:6px}
+nav button{border-radius:12px 12px 8px 8px;background-image:linear-gradient(rgba(130,150,245,.85),rgba(58,74,178,.9));box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 0 rgba(20,30,100,.4);transition:transform .15s}
+nav button:active{transform:translateY(2px)}
+nav button.on{background-image:linear-gradient(#ffffff,#dfe6ff);color:#2b3b9c;transform:translateY(-2px);box-shadow:0 3px 0 rgba(20,30,100,.35)}
+.top{background-image:linear-gradient(#8ccbe6,#3f90b0 60%,#2f7a99);box-shadow:0 3px 0 #1f5f7a,0 8px 14px rgba(0,0,0,.25),inset 0 2px 0 rgba(255,255,255,.4)}
+.money{text-shadow:0 1px 0 rgba(0,0,0,.35),0 0 8px rgba(255,227,143,.6)}
+.tab.on{animation:tabin .32s cubic-bezier(.2,1.3,.4,1)}
+@keyframes tabin{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+#main{background-image:radial-gradient(circle at 12% 18%,rgba(255,255,255,.9) 0 1.5px,transparent 2px),radial-gradient(circle at 78% 8%,rgba(255,255,255,.8) 0 1.5px,transparent 2px),radial-gradient(circle at 90% 62%,rgba(255,255,255,.8) 0 1.5px,transparent 2px),linear-gradient(#f4f9fe,#e5eff9);background-size:140px 140px,190px 190px,170px 170px,auto}
+.pic{border-radius:16px;background:linear-gradient(#3a9ac4,#1d5c7a 60%,#12394f);box-shadow:inset 0 0 0 2px rgba(255,255,255,.28),inset 0 8px 14px rgba(255,255,255,.12)}
+.coin{background:radial-gradient(circle at 35% 30%,#fff2a8,#ffd166 55%,#e0a52a);box-shadow:inset 0 0 0 .13em #c58f1a,0 0 6px rgba(255,209,102,.7)}
+.cap{border-radius:99px;height:12px}.cap i{border-radius:99px;background:linear-gradient(90deg,#ff8a83,#e84a44);box-shadow:inset 0 2px 0 rgba(255,255,255,.4)}
+.pill{box-shadow:inset 0 -2px 0 rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.5)}
+.spec.r3.got,.spec.r4.got{animation:shimmer 3s ease-in-out infinite}
+@keyframes shimmer{50%{filter:brightness(1.12)}}
+.logo h1,.btitle{letter-spacing:.03em}
+#toast{border-radius:99px;box-shadow:0 4px 0 rgba(0,0,0,.25),0 8px 20px rgba(0,0,0,.35)}
+:root[data-theme="dark"] .btn{background-image:linear-gradient(#1f3b58,#173048);box-shadow:inset 0 0 0 2px var(--line),0 2px 0 rgba(0,0,0,.4)}
+:root[data-theme="dark"] .btn.primary{background-image:linear-gradient(#f0665e,#d03a35)}
+:root[data-theme="dark"] .chip{background-image:linear-gradient(#1f3b58,#173048)}
+:root[data-theme="dark"] .chip.on{background-image:linear-gradient(#5a74e6,#3a4fc0);color:#fff}
+:root[data-theme="dark"] #main{background-image:radial-gradient(circle at 12% 18%,rgba(160,200,255,.35) 0 1.5px,transparent 2px),radial-gradient(circle at 78% 8%,rgba(160,200,255,.3) 0 1.5px,transparent 2px),radial-gradient(circle at 90% 62%,rgba(160,200,255,.3) 0 1.5px,transparent 2px),linear-gradient(#10243a,#0b1b2d)}
+:root[data-theme="dark"] .pic{background:linear-gradient(#2a7aa0,#14465f 60%,#0c2a3b)}
+@media (prefers-reduced-motion:reduce){.tab.on,.spec.r3.got,.spec.r4.got{animation:none}}
