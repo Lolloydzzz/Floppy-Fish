@@ -292,3 +292,38 @@ DB.report = r => DB.db.collection('reports').add(Object.assign({ by: DB.uid, t: 
 DB.getReports = async () => { const q = await DB.db.collection('reports').orderBy('t', 'desc').limit(50).get(); return q.docs.map(d => Object.assign({ id: d.id }, d.data())); };
 DB.delReport = id => DB.db.doc('reports/' + id).delete();
 DB.gift = (uid, amt) => DB.sendMail(uid, { type: 'coins', amt, why: 'gift' });
+
+
+/* ---------- marketplace: fixed-price listings from players ---------- */
+DB.subMarket = cb => DB.sub(DB.db.collection('market').orderBy('t', 'desc').limit(200), l => cb(l.filter(x => x.status === 'open')));
+DB.listFish = async (fish, price) => (await DB.db.collection('market').add({ seller: DB.uid, fish, price, status: 'open', t: Date.now() })).id;
+DB.buyListing = async function (id) {
+  const ref = DB.db.doc('market/' + id);
+  try {
+    const lease = await ref.acquire({ holder: DB.uid, ttlMs: 6000 });
+    if (!lease.acquired) return { ok: false, err: 'Someone else is buying this right now. Try again.' };
+    const s = await ref.get();
+    if (!s.exists) return { ok: false, err: 'That listing is gone.' };
+    const l = s.data();
+    if (l.status !== 'open') return { ok: false, err: 'Someone else bought it first.' };
+    if (l.seller === DB.uid) return { ok: false, err: 'That is your own listing.' };
+    await ref.update({ status: 'sold', buyer: DB.uid, soldAt: Date.now() });
+    await DB.sendMail(l.seller, { type: 'coins', amt: Math.max(1, Math.floor(l.price * (1 - DB.AUCTION_FEE))), why: 'msale', fid: l.fish.fid });
+    await DB.sendMail(DB.uid, { type: 'fish', fish: l.fish, why: 'bought' });
+    return { ok: true, price: l.price };
+  } catch (e) { return { ok: false, err: 'The purchase did not go through. Try again.' }; }
+};
+DB.cancelListing = async function (id) {
+  const ref = DB.db.doc('market/' + id);
+  try {
+    const lease = await ref.acquire({ holder: DB.uid, ttlMs: 6000 });
+    if (!lease.acquired) return false;
+    const s = await ref.get();
+    if (!s.exists) return false;
+    const l = s.data();
+    if (l.status !== 'open' || l.seller !== DB.uid) return false;
+    await ref.update({ status: 'cancelled' });
+    await DB.sendMail(DB.uid, { type: 'fish', fish: l.fish, why: 'unsold' });
+    return true;
+  } catch (e) { return false; }
+};
