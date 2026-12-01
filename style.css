@@ -285,7 +285,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
 .banner{position:relative;flex:none;border-radius:14px;overflow:hidden;border:2px solid #4655b8;box-shadow:0 4px 10px rgba(0,0,0,.35);margin-bottom:10px;background:#5b74e0}
 .bart{position:absolute;inset:0;width:100%;height:100%;display:block}
 .btitle{position:relative;font-family:var(--f-display);font-weight:700;font-size:clamp(30px,9vw,50px);line-height:1.1;color:#fff;text-align:right;padding:6px 16px 2px;letter-spacing:.02em;text-shadow:0 2px 0 #3b4cb4,0 0 14px rgba(255,255,255,.65)}
-nav{position:relative;display:grid;grid-template-columns:repeat(6,1fr);gap:4px;padding:6px}
+nav{position:relative;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:6px}
 nav button{background:rgba(48,64,158,.72);border:0;color:#fff;border-radius:6px;padding:9px 0;font-family:var(--f-display);font-size:14px;letter-spacing:.03em;position:relative;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2);text-shadow:0 1px 0 rgba(0,0,0,.25)}
 nav button.on{background:rgba(255,255,255,.92);color:#2b3b9c;text-shadow:none}
 @media (min-width:600px){nav button{font-size:18px;padding:12px 0;letter-spacing:.06em}.btitle{padding:10px 22px 4px}}
@@ -518,3 +518,56 @@ nav button.on{background-image:linear-gradient(#ffffff,#dfe6ff);color:#2b3b9c;tr
 #cfm{position:fixed;inset:0;z-index:60;background:rgba(3,10,16,.72);display:flex;align-items:center;justify-content:center;padding:16px}
 #cfm .in{width:100%;max-width:360px;background:var(--panel);border-radius:20px;padding:20px;display:grid;gap:12px;text-align:center;box-shadow:inset 0 0 0 2px var(--line),0 10px 30px rgba(0,0,0,.4)}
 #cfm h2{font-size:22px}
+
+/* ---------- Town ---------- */
+button.town{position:relative;display:block;width:100%;padding:0;border:0;border-radius:18px;overflow:hidden;text-align:left;background:var(--panel);box-shadow:inset 0 0 0 2px var(--line),0 4px 10px rgba(20,50,90,.22)}
+button.town:active{transform:scale(.985)}
+.tart{height:104px;overflow:hidden;border-bottom:3px solid rgba(20,30,90,.35)}
+.tart svg{display:block;width:100%;height:100%}
+.tinfo{padding:10px 14px 12px;display:grid;gap:2px}
+.tinfo b{font-family:var(--f-display);font-size:22px;color:var(--ink)}
+.tinfo span{font-size:14px;color:var(--mute);font-weight:700}
+.tbadge{position:absolute;top:10px;right:10px;background:var(--accent);color:var(--accent-ink);font-style:normal;font-weight:800;font-size:12px;border-radius:99px;padding:3px 10px;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.townbar{display:flex;align-items:center;gap:12px}
+.townbar h2{font-size:24px;color:var(--ink)}
+
+/* ---------- phones: bigger touch targets, no double-tap zoom, everything for fishing fits on screen ---------- */
+html,body,button,input,select,textarea,canvas,a{touch-action:manipulation}
+body{-webkit-text-size-adjust:100%;-webkit-user-select:none;user-select:none}
+input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text}
+#mainbtn{position:sticky;bottom:8px;z-index:6;box-shadow:0 4px 0 #9c2b2b,0 10px 18px rgba(0,0,0,.35)}
+#mainbtn.bite{box-shadow:0 4px 0 #b08a1a,0 10px 18px rgba(0,0,0,.35)}
+@media (max-width:520px){
+  #app{padding-left:max(10px,env(safe-area-inset-left,0px));padding-right:max(10px,env(safe-area-inset-right,0px))}
+  .top{margin:6px 0 6px;padding:5px 10px;gap:8px}
+  .avc{width:38px;height:38px}
+  .who b{font-size:16px}
+  .who span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+  .money{font-size:18px}
+  .themebtn{width:34px;height:34px}
+  .banner{margin-bottom:6px}
+  .btitle{font-size:clamp(22px,7vw,34px);padding:4px 12px 0}
+  nav{padding:5px;gap:4px}
+  nav button{padding:8px 0;font-size:14px}
+  #main{padding:8px;border-radius:12px}
+  #scene{height:clamp(150px,24vh,210px)}
+  #status{min-height:2.2em;font-size:14px}
+  .tab{gap:10px}
+  .chips{padding-bottom:4px}
+  .bar{height:44px}
+  #mainbtn{padding:16px;font-size:24px}
+  .btn{min-height:44px}
+  .btn.sm{min-height:38px}
+  .tart{height:92px}
+}
+@media (max-height:700px) and (max-width:520px){#scene{height:140px}.banner .btitle{display:none}}
+
+/* comments window: tall, roomy and easy to read on a phone */
+#modal .in.tall{display:grid;grid-template-rows:auto minmax(0,1fr);height:min(88vh,780px);height:min(88dvh,780px);max-height:none;align-content:stretch}
+#modal .in.tall #modalBody{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;min-height:0}
+#modal .in.tall .cmlist{max-height:none;overflow-y:auto;align-content:start;gap:14px;padding-right:2px}
+.cm{font-size:16px}
+.cm .t{font-size:16px;line-height:1.45}
+.cm .n{font-size:13px}
+.cm .btn.sm{min-height:36px}
+.chatform input{min-height:48px}
