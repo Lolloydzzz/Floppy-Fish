@@ -93,7 +93,7 @@ async function boot() {
   $('#bootfish').innerHTML = fishSVG('#ff8a3d');
   try {
     if (typeof DB === 'undefined') throw new Error('The database file did not load. Check the script lines at the bottom of index.html.');
-    if (!DB.subTrades || !DB.subCrews) STALE.push('js/db.' + (DB.acct && DB.acct.mode === 'claude' ? 'claude' : 'firebase') + '.js');
+    if (!DB.subTrades || !DB.subCrews || !DB.subMarket) STALE.push('js/db.' + (DB.acct && DB.acct.mode === 'claude' ? 'claude' : 'firebase') + '.js');
     if (STALE.length) { bootError('These files are older than the rest: ' + STALE.join(', ') + '. Upload the newest copy of each to GitHub (replace the old one), wait a minute, then refresh with Ctrl+Shift+R.'); return; }
     const ready = await withTimeout(DB.init().then(() => true), 12000, false);
     if (!ready) { DB.online = false; DB.why = 'The game server did not answer in time, so you are playing offline on this device.'; }
@@ -217,12 +217,12 @@ const DIRTY = new Set(); let raf = 0;
 function dirty(k) { DIRTY.add(k); if (!raf) raf = requestAnimationFrame(flush); }
 function flush() {
   raf = 0; const d = new Set(DIRTY); DIRTY.clear();
-  if (d.has('players')) ['feed', 'chat', 'market', 'people', 'me', 'pv', 'comments', 'admin', 'friends'].forEach(k => d.add(k));
+  if (d.has('players')) ['feed', 'chat', 'market', 'mkt', 'people', 'me', 'pv', 'comments', 'admin', 'friends'].forEach(k => d.add(k));
   if (d.has('feed') && tab === 'social' && socialTab === 'feed') renderFeed();
   if (d.has('chat')) renderChat();
   if (d.has('people') && tab === 'social' && socialTab === 'people') renderPeople();
   if (d.has('friends')) { if (tab === 'market' && townView === 'trade') renderTown(); if (tab === 'social' && socialTab === 'friends') renderFriends(); if (PV) renderPV(); if (tab === 'me') renderMe(); }
-  if (d.has('market') && tab === 'market' && (townView === 'auction' || townView === 'trade')) renderTown();
+  if ((d.has('market') || d.has('mkt')) && tab === 'market' && (townView === 'auction' || townView === 'trade' || townView === 'sell')) renderTown();
   if (d.has('crew') && tab === 'social' && socialTab === 'crew') renderCrew();
   if (d.has('me') && tab === 'me') renderMe();
   if (d.has('pv') && PV) renderPV();
@@ -259,6 +259,7 @@ function subscribe() {
     renderSocDot(); dirty('friends');
   });
   DB.subWants(l => { NET.wants = l; dirty('market'); });
+  DB.subMarket(l => { NET.market = l; dirty('mkt'); });
   DB.subCrews(l => { NET.crews = l; NET.crewsInit = true; dirty('crew'); });
   syncCrewSubs();
   DB.beat(); if (!window._beat) window._beat = setInterval(() => DB.beat(), 60000);
@@ -303,12 +304,14 @@ function applyMail(m) {
   if (m.type === 'coins') {
     S.coins += m.amt;
     if (m.why === 'sale') { S.st.sold++; S.st.earned += m.amt; notify('auction', 'Your fish sold at auction for ' + m.amt.toLocaleString() + ' coins.', { sound: 'coin' }); }
+    else if (m.why === 'msale') { S.st.sold++; S.st.earned += m.amt; notify('auction', 'Your fish sold in the Marketplace for ' + m.amt.toLocaleString() + ' coins.', { sound: 'coin' }); }
     else if (m.why === 'trade') { S.st.earned += m.amt; S.st.trades++; notify('trade', 'Trade complete: you received ' + m.amt.toLocaleString() + ' coins.', { sound: 'coin' }); }
     else if (m.why === 'gift') notify('gift', (m.from && !NET.admins[m.from] ? nameOf(m.from) : 'An admin') + ' sent you ' + m.amt.toLocaleString() + ' coins.', { sound: 'coin' });
     else notify('outbid', 'You were outbid. ' + m.amt.toLocaleString() + ' coins refunded.');
   } else if (m.type === 'fish' && m.fish && FISH[m.fish.fid]) {
     S.bag.push({ fid: m.fish.fid, size: m.fish.size, value: m.fish.value });
     if (m.why === 'won') { S.st.won++; notify('won', 'You won the auction! ' + FISH[m.fish.fid].name + ' is in your bag.', { sound: 'ach' }); }
+    else if (m.why === 'bought') notify('won', 'You bought a ' + FISH[m.fish.fid].name + '. It is in your bag.', { sound: 'ach' });
     else if (m.why === 'trade') { S.st.trades++; notify('trade', 'Trade complete: ' + FISH[m.fish.fid].name + ' is in your bag.', { sound: 'ach' }); }
     else notify('auction', 'Your ' + FISH[m.fish.fid].name + ' is back in your bag.');
   } else if (m.type === 'note' && typeof m.text === 'string') {
@@ -385,7 +388,7 @@ function renderHead() {
 const offlineCard = what => '<div class="card"><h3>' + what + ' needs an online profile</h3><p class="muted" style="margin-top:6px">' + esc(DB.why || '') + '</p></div>';
 
 /* ---------- search and filters (Bag and Auction) ---------- */
-const FLT = { bag: { q: '', r: 'all', s: 'new' }, auc: { q: '', r: 'all', f: 'all', s: 'end' } };
+const FLT = { mkt: { q: '', r: 'all', s: 'new' }, bag: { q: '', r: 'all', s: 'new' }, auc: { q: '', r: 'all', f: 'all', s: 'end' } };
 function keepFocus(fn) {
   const a = document.activeElement, id = a && a.id, ss = a && a.selectionStart, se = a && a.selectionEnd;
   fn();
@@ -394,7 +397,7 @@ function keepFocus(fn) {
 const setHTML = (el, html) => keepFocus(() => { el.innerHTML = html; });
 const optsHTML = (list, v) => list.map(o => '<option value="' + o[0] + '"' + (o[0] === v ? ' selected' : '') + '>' + o[1] + '</option>').join('');
 const RAREOPTS = [['all', 'All rarities'], ['0', 'Common'], ['1', 'Uncommon'], ['2', 'Rare'], ['3', 'Legendary'], ['4', 'Mythical']];
-const PAGE = { bag: 10, auc: 6 };
+const PAGE = { bag: 10, auc: 6, mkt: 8 };
 
 function bagItems() {
   const F = FLT.bag, q = F.q.trim().toLowerCase();
@@ -404,9 +407,9 @@ function bagItems() {
   const by = { new: (a, b) => b.i - a.i, old: (a, b) => a.i - b.i, value: (a, b) => b.f.value - a.f.value, size: (a, b) => b.f.size - a.f.size, rarity: (a, b) => b.d.r - a.d.r || b.f.value - a.f.value, name: (a, b) => a.d.name.localeCompare(b.d.name) };
   return list.sort(by[F.s] || by.new);
 }
-function renderBag(target) {
-  const sellMode = target === '#sellView', cap = bagCap(), n = S.bag.length, total = S.bag.reduce((s, f) => s + f.value, 0), F = FLT.bag;
-  let h = '<div class="h"><h2>' + (sellMode ? 'Your fish' : 'Bag') + '</h2><span class="muted">' + n + ' / ' + cap + ' fish</span></div><div class="cap"><i style="width:' + Math.min(100, n / cap * 100) + '%"></i></div>';
+function renderBag(target, pre) {
+  const sellMode = target === '#shopView', cap = bagCap(), n = S.bag.length, total = S.bag.reduce((s, f) => s + f.value, 0), F = FLT.bag;
+  let h = (pre || '') + '<div class="h"><h2>' + (sellMode ? 'Sell fish to the shop' : 'Bag') + '</h2><span class="muted">' + n + ' / ' + cap + ' fish</span></div><div class="cap"><i style="width:' + Math.min(100, n / cap * 100) + '%"></i></div>' + (sellMode ? '<p class="hint">The shop buys every fish for its listed value. Other players may pay more in the Marketplace.</p>' : '');
   if (!n) h += '<div class="card muted pipcard">' + mascot(64) + '<div>' + (sellMode ? 'You have no fish to sell. Keep a fish after a catch and it shows up here.' : 'Your bag is empty. Keep a fish after a catch and it shows up here. A bigger boat holds more.') + '</div></div>';
   else {
     const items = bagItems(), open = !!MORE.bag, shown = open ? items : items.slice(0, PAGE.bag), filtered = items.length !== n;
@@ -1205,7 +1208,7 @@ document.addEventListener('input', e => {
   if (t.id === 'setvol') { S.set = Object.assign({}, setOf(), { vol: +t.value }); persist(); return; }
   const f = t.dataset && t.dataset.flt; if (!f) return;
   const [k, p] = f.split('.'); FLT[k][p] = t.value; MORE[k] = false;
-  if (k === 'bag') { if (tab === 'market') renderBag('#sellView'); else renderBag(); } else renderMarket();
+  if (k === 'bag') { if (tab === 'market') renderBag('#shopView', storeSeg()); else renderBag(); } else if (k === 'mkt') renderMarketplace(); else renderMarket();
 });
 document.addEventListener('change', e => { if (e.target.id === 'setvol') FX.play('catch'); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && S) DB.saveNow(S); });
@@ -1645,7 +1648,7 @@ Object.assign(ACT, {
 });
 
 /* ================= daily contest, crews, wanted board, sharing, reports ================= */
-Object.assign(NET, { crews: [], crewsInit: false, wants: [], crewM: [], crewChat: [] });
+Object.assign(NET, { crews: [], crewsInit: false, wants: [], crewM: [], crewChat: [], market: [] });
 const utcDay = d => (d || new Date()).toISOString().slice(0, 10);
 const CONTEST_LOCS = ['pond', 'river', 'lake', 'pond', 'river', 'lake', 'reef'];
 const contestLoc = day => LOCS.filter(l => l.id === CONTEST_LOCS[new Date(day + 'T00:00:00Z').getUTCDay()])[0];
@@ -1927,9 +1930,9 @@ function restoreBackup() {
 Object.assign(ACT, {
   'cos-buy': a => {
     const c = COSN[a.dataset.id]; if (!c || S.cos.own[c.id] || S.coins < c.price) return;
-    S.coins -= c.price; S.cos.own[c.id] = 1; S.cos[COSKEY[cosKind(c.id)]] = c.id; FX.play('coin'); persist(); renderHead(); renderShop(); toast('Bought ' + c.n + ' and equipped it.');
+    S.coins -= c.price; S.cos.own[c.id] = 1; S.cos[COSKEY[cosKind(c.id)]] = c.id; FX.play('coin'); persist(); renderHead(); renderStore(); toast('Bought ' + c.n + ' and equipped it.');
   },
-  'cos-equip': a => { const c = COSN[a.dataset.id]; if (!c || !S.cos.own[c.id]) return; S.cos[COSKEY[cosKind(c.id)]] = c.id; FX.play('click'); persist(); renderShop(); },
+  'cos-equip': a => { const c = COSN[a.dataset.id]; if (!c || !S.cos.own[c.id]) return; S.cos[COSKEY[cosKind(c.id)]] = c.id; FX.play('click'); persist(); renderStore(); },
   'tutorial': () => openTutorial(), 'tut-next': () => { TUTI = Math.min(TUT.length - 1, TUTI + 1); renderTutorial(); }, 'tut-back': () => { TUTI = Math.max(0, TUTI - 1); renderTutorial(); }, 'tut-skip': () => endTutorial(),
   'bk-export': () => exportSave(), 'bk-copy': () => copySave(), 'bk-open': () => openRestore(), 'bk-check': () => checkBackup(), 'bk-go': () => restoreBackup()
 });
@@ -1937,8 +1940,8 @@ Object.assign(ACT, {
 /* ================= Town: four places in one tab ================= */
 let townView = '';
 const TOWN = [
-  { id: 'store', n: 'Fishing Store', d: 'Buy rods, boats, bait, enchants and style items.', view: '#shopView' },
-  { id: 'sell', n: 'Marketplace', d: 'Sell the fish in your bag for coins.', view: '#sellView' },
+  { id: 'store', n: 'Fishing Store', d: 'Buy rods, boats, bait and more. Sell fish to the shop.', view: '#shopView' },
+  { id: 'sell', n: 'Marketplace', d: 'Set your own price and sell fish to other players.', view: '#sellView' },
   { id: 'auction', n: 'Auction House', d: 'Bid on fish or put your own up for auction.', view: '#marketView' },
   { id: 'trade', n: 'Trade Station', d: 'Trade or gift fish with your friends.', view: '#tradeView' }
 ];
@@ -1966,13 +1969,13 @@ function renderTown() {
     const live = NET.auctions.filter(a => a.status === 'open' && a.endsAt > Date.now()).length, offers = ONLINE ? incoming().length : 0;
     menu.innerHTML = '<div class="h"><h2>Town</h2><span class="muted">Where do you want to go?</span></div>' + TOWN.map(t =>
       '<button type="button" class="town" data-act="town-go" data-id="' + t.id + '"><div class="tart">' + townArt(t.id) + '</div><div class="tinfo"><b>' + t.n + '</b><span>' + t.d + '</span></div>' +
-      (t.id === 'auction' && live ? '<i class="tbadge">' + live + ' live</i>' : '') + (t.id === 'trade' && offers ? '<i class="tbadge">' + offers + ' new</i>' : '') + (t.id === 'sell' && S.bag.length ? '<i class="tbadge">' + S.bag.length + ' fish</i>' : '') + '</button>').join('');
+      (t.id === 'auction' && live ? '<i class="tbadge">' + live + ' live</i>' : '') + (t.id === 'trade' && offers ? '<i class="tbadge">' + offers + ' new</i>' : '') + (t.id === 'sell' && ONLINE && NET.market.length ? '<i class="tbadge">' + NET.market.length + ' for sale</i>' : '') + '</button>').join('');
     return;
   }
   const T = TOWN.filter(t => t.id === townView)[0];
   $('#townTitle').textContent = T.n;
   TOWN.forEach(t => { $(t.view).hidden = t.id !== townView; });
-  ({ store: renderShop, sell: () => renderBag('#sellView'), auction: renderMarket, trade: renderTrade })[townView]();
+  ({ store: renderStore, sell: renderMarketplace, auction: renderMarket, trade: renderTrade })[townView]();
 }
 function renderTrade() {
   const el = $('#tradeView'); if (!el) return;
@@ -2004,6 +2007,80 @@ Object.assign(ACT, {
     else { const it = bagItems(); if (!it.length) return; t = 'Sell these ' + it.length + ' fish?'; m = 'You will get ' + it.reduce((s, x) => s + x.f.value, 0).toLocaleString() + ' coins.'; }
     askConfirm(t, m, 'Sell', () => orig(a, e), 'ok');
   };
+});
+
+/* ================= Fishing Store (buy / sell to the shop) and Marketplace (players set prices) ================= */
+let storeTab = 'buy';
+const storeSeg = () => '<div class="seg two"><button type="button" data-act="store-tab" data-id="buy" class="' + (storeTab === 'buy' ? 'on' : '') + '">Buy</button><button type="button" data-act="store-tab" data-id="sell" class="' + (storeTab === 'sell' ? 'on' : '') + '">Sell fish</button></div>';
+function renderStore() {
+  if (storeTab === 'sell') { renderBag('#shopView', storeSeg()); return; }
+  renderShop(); $('#shopView').insertAdjacentHTML('afterbegin', storeSeg());
+}
+function renderMarketplace() {
+  const el = $('#sellView'); if (!el) return;
+  if (!ONLINE) { el.innerHTML = offlineCard('The marketplace'); return; }
+  const F = FLT.mkt, q = F.q.trim().toLowerCase(), all = NET.market.filter(l => l.status === 'open' && l.fish && FISH[l.fish.fid]);
+  const mine = all.filter(l => l.seller === DB.uid);
+  let list = all.filter(l => l.seller !== DB.uid);
+  const total = list.length;
+  if (q) list = list.filter(l => FISH[l.fish.fid].name.toLowerCase().includes(q) || nameOf(l.seller).toLowerCase().includes(q));
+  if (F.r !== 'all') list = list.filter(l => FISH[l.fish.fid].r === +F.r);
+  const by = { new: (a, b) => b.t - a.t, low: (a, b) => a.price - b.price, high: (a, b) => b.price - a.price, rarity: (a, b) => FISH[b.fish.fid].r - FISH[a.fish.fid].r, size: (a, b) => b.fish.size - a.fish.size };
+  list.sort(by[F.s] || by.new);
+  const open = !!MORE.mkt, shown = open ? list : list.slice(0, PAGE.mkt);
+  const row = (l, own) => { const d = FISH[l.fish.fid];
+    return '<div class="row"><div class="pic">' + fishPic(d) + '</div><div class="info"><b>' + esc(d.name) + '</b><span><span class="pill r' + d.r + '">' + RN[d.r] + '</span> ' + fmtSize(l.fish.size) + '</span>' +
+      '<span>' + (own ? 'Your listing' : 'Seller ' + whoBtn(l.seller)) + ' · shop pays ' + (l.fish.value || 0).toLocaleString() + '</span></div>' +
+      '<div class="stack" style="gap:6px">' + (own ? '<button class="btn sm" type="button" data-act="mk-cancel" data-id="' + esc(l.id) + '">Cancel</button><b class="mkp">' + coinsHTML(l.price) + '</b>'
+        : '<button class="btn primary" type="button" data-act="mk-buy" data-id="' + esc(l.id) + '"' + (S.coins < l.price ? ' disabled' : '') + '>' + coinsHTML(l.price) + '</button>' + (S.coins < l.price ? '<span class="hint">Need ' + (l.price - S.coins).toLocaleString() + ' more</span>' : '')) + '</div></div>'; };
+  let h = '<div class="h"><h2>Marketplace</h2><span class="muted">5% fee when your fish sells</span></div>' +
+    '<button class="btn primary big" type="button" data-act="mk-new">Sell a fish at my price</button>';
+  if (mine.length) h += panel('Your listings (' + mine.length + ')', '<div class="list">' + mine.map(l => row(l, true)).join('') + '</div>');
+  h += '<div class="h"><h3>For sale</h3><span class="muted">' + total + (total === 1 ? ' fish' : ' fish') + '</span></div>';
+  if (total) h += '<div class="fbar"><input type="search" id="mktq" data-flt="mkt.q" placeholder="Search fish or sellers" aria-label="Search the marketplace" value="' + esc(F.q) + '">' +
+    '<select data-flt="mkt.r" aria-label="Filter by rarity">' + optsHTML(RAREOPTS, F.r) + '</select>' +
+    '<select data-flt="mkt.s" aria-label="Sort listings">' + optsHTML([['new', 'Newest'], ['low', 'Lowest price'], ['high', 'Highest price'], ['rarity', 'Rarest'], ['size', 'Biggest']], F.s) + '</select></div>';
+  h += total ? '<div class="list">' + (shown.length ? shown.map(l => row(l, false)).join('') : '<div class="card muted">No listings match that search.</div>') + '</div>' + (list.length > PAGE.mkt ? moreBtn('mkt', list.length - PAGE.mkt, open) : '')
+    : '<div class="card muted pipcard">' + mascot(56) + '<div>No fish are for sale right now. Be the first: pick a fish from your bag and set your own price.</div></div>';
+  setHTML(el, h);
+}
+function openMarketList() {
+  if (muted()) return;
+  if (!S.bag.length) { toast('Your bag is empty. Keep a fish first.'); return; }
+  if (NET.market.filter(l => l.seller === DB.uid).length >= 10) { toast('You can have 10 listings at a time.'); return; }
+  openModal('Sell to players', '<div><label for="mfish">Fish</label><select id="mfish">' + fishOpts() + '</select></div>' +
+    '<div><label for="mprice">Your price (coins)</label><input type="number" id="mprice" min="1" max="100000000" inputmode="numeric" value="' + Math.round(S.bag[0].value * 1.5) + '"></div>' +
+    '<p class="hint" id="mhint">The shop would pay ' + S.bag[0].value.toLocaleString() + '. You get 95% of your price when it sells. You can cancel before it sells and the fish comes back.</p><div class="err" id="merr"></div>' +
+    '<button class="btn primary big" type="button" data-act="mk-go">List fish</button>');
+}
+document.addEventListener('change', e => {
+  if (e.target.id !== 'mfish') return; const f = S.bag[+e.target.value]; if (!f) return;
+  $('#mprice').value = Math.round(f.value * 1.5); $('#mhint').textContent = 'The shop would pay ' + f.value.toLocaleString() + '. You get 95% of your price when it sells. You can cancel before it sells and the fish comes back.';
+});
+async function listMarket() {
+  const i = +$('#mfish').value, price = Math.floor(+$('#mprice').value), f = S.bag[i];
+  if (!f) { closeModal(); return; }
+  if (!(price >= 1 && price <= 100000000)) { $('#merr').textContent = 'Enter a price between 1 and 100,000,000.'; return; }
+  S.bag.splice(i, 1); persist(); renderHead();
+  try { await DB.listFish({ fid: f.fid, size: f.size, value: f.value }, price); closeModal(); toast('Listed for ' + price.toLocaleString() + ' coins.'); DB.saveNow(S); renderAll(); }
+  catch (e) { S.bag.splice(i, 0, f); persist(); $('#merr').textContent = 'Could not list the fish. Try again.'; renderAll(); }
+}
+async function buyListing(id) {
+  const l = NET.market.filter(x => x.id === id)[0];
+  if (!l) { toast('That listing is gone.'); return; }
+  if (l.seller === DB.uid) return;
+  if (S.coins < l.price) { toast('You do not have enough coins.'); return; }
+  S.coins -= l.price; persist(); renderHead();
+  let r; try { r = await DB.buyListing(id); } catch (e) { r = { ok: false, err: 'The purchase did not go through. Try again.' }; }
+  if (!r.ok) { S.coins += l.price; persist(); renderAll(); toast(r.err); return; }
+  FX.play('coin'); DB.saveNow(S); toast('Bought! Your fish is on its way to your bag.'); renderAll();
+}
+Object.assign(ACT, {
+  'store-tab': a => { storeTab = a.dataset.id; renderStore(); },
+  'mk-new': () => openMarketList(),
+  'mk-go': () => listMarket(),
+  'mk-buy': a => { const l = NET.market.filter(x => x.id === a.dataset.id)[0]; if (!l || !FISH[l.fish.fid]) return; askConfirm('Buy the ' + FISH[l.fish.fid].name + '?', fmtSize(l.fish.size) + ' from ' + nameOf(l.seller) + ' for ' + l.price.toLocaleString() + ' coins.', 'Buy', () => buyListing(l.id), 'ok'); },
+  'mk-cancel': async a => { let ok = false; try { ok = await DB.cancelListing(a.dataset.id); } catch (e) { /* shown below */ } toast(ok ? 'Listing cancelled. Your fish is coming back to your bag.' : 'Could not cancel. It may already be sold.'); }
 });
 
 function frame(now) {
