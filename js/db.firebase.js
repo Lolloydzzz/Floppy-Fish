@@ -370,3 +370,38 @@ DB.delWant = id => DB.fs.doc('wants/' + id).delete();
 DB.report = r => DB.fs.collection('reports').add(Object.assign({ by: DB.uid, t: Date.now() }, r));
 DB.getReports = async () => { const q = await DB.fs.collection('reports').orderBy('t', 'desc').limit(50).get(); return q.docs.map(d => Object.assign({ id: d.id }, d.data())); };
 DB.delReport = id => DB.fs.doc('reports/' + id).delete();
+
+
+/* ---------- marketplace: fixed-price listings from players (the fish waits inside the listing) ---------- */
+DB.subMarket = cb => DB.sub(DB.fs.collection('market').where('status', '==', 'open').limit(200), cb);
+DB.listFish = async (fish, price) => (await DB.fs.collection('market').add({ seller: DB.uid, fish, price, status: 'open', t: Date.now() })).id;
+DB.buyListing = async function (id) {
+  const ref = DB.fs.doc('market/' + id);
+  try {
+    return await DB.fs.runTransaction(async tx => {
+      const s = await tx.get(ref);
+      if (!s.exists) return { ok: false, err: 'That listing is gone.' };
+      const l = s.data();
+      if (l.status !== 'open') return { ok: false, err: 'Someone else bought it first.' };
+      if (l.seller === DB.uid) return { ok: false, err: 'That is your own listing.' };
+      tx.update(ref, { status: 'sold', buyer: DB.uid, soldAt: Date.now() });
+      tx.set(DB._mailRef(l.seller), DB._mailBody({ type: 'coins', amt: Math.max(1, Math.floor(l.price * (1 - DB.AUCTION_FEE))), why: 'msale', fid: l.fish.fid }));
+      tx.set(DB._mailRef(DB.uid), DB._mailBody({ type: 'fish', fish: l.fish, why: 'bought' }));
+      return { ok: true, price: l.price };
+    });
+  } catch (e) { return { ok: false, err: 'The purchase did not go through. Try again.' }; }
+};
+DB.cancelListing = async function (id) {
+  const ref = DB.fs.doc('market/' + id);
+  try {
+    return await DB.fs.runTransaction(async tx => {
+      const s = await tx.get(ref);
+      if (!s.exists) return false;
+      const l = s.data();
+      if (l.status !== 'open' || l.seller !== DB.uid) return false;
+      tx.update(ref, { status: 'cancelled' });
+      tx.set(DB._mailRef(DB.uid), DB._mailBody({ type: 'fish', fish: l.fish, why: 'unsold' }));
+      return true;
+    });
+  } catch (e) { return false; }
+};
