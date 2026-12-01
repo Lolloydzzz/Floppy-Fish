@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Floppy Fish</title>
 <script>
 /* if the game cannot start, say why on the loading screen instead of staying on "Connecting..." */
@@ -104,8 +104,7 @@ document.addEventListener('DOMContentLoaded', __showBoot);
       <nav id="nav">
         <button data-act="tab" data-id="fish" class="on" type="button">Fish</button>
         <button data-act="tab" data-id="bag" type="button">Bag<span class="dot" id="bagdot" hidden></span></button>
-        <button data-act="tab" data-id="shop" type="button">Shop</button>
-        <button data-act="tab" data-id="market" type="button">Auction</button>
+        <button data-act="tab" data-id="market" type="button">Town</button>
         <button data-act="tab" data-id="social" type="button">Social<span class="dot" id="socdot" hidden></span></button>
         <button data-act="tab" data-id="me" type="button">Me</button>
       </nav>
@@ -129,8 +128,16 @@ document.addEventListener('DOMContentLoaded', __showBoot);
       </div>
 
       <div class="tab" id="t-bag"><div id="bagView" class="stack"></div></div>
-      <div class="tab" id="t-shop"><div id="shopView" class="stack"></div></div>
-      <div class="tab" id="t-market"><div id="marketView" class="stack"></div></div>
+      <div class="tab" id="t-market">
+        <div id="townMenu" class="stack"></div>
+        <div id="townSub" class="stack" hidden>
+          <div class="townbar"><button class="btn sm" type="button" data-act="town-back">&lsaquo; Town</button><h2 id="townTitle"></h2></div>
+          <div id="shopView" class="stack" hidden></div>
+          <div id="sellView" class="stack" hidden></div>
+          <div id="marketView" class="stack" hidden></div>
+          <div id="tradeView" class="stack" hidden></div>
+        </div>
+      </div>
 
       <div class="tab" id="t-social">
         <div class="seg" id="seg">
