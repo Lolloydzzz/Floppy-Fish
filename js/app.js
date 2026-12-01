@@ -221,8 +221,8 @@ function flush() {
   if (d.has('feed') && tab === 'social' && socialTab === 'feed') renderFeed();
   if (d.has('chat')) renderChat();
   if (d.has('people') && tab === 'social' && socialTab === 'people') renderPeople();
-  if (d.has('friends')) { if (tab === 'social' && socialTab === 'friends') renderFriends(); if (PV) renderPV(); if (tab === 'me') renderMe(); }
-  if (d.has('market') && tab === 'market') renderMarket();
+  if (d.has('friends')) { if (tab === 'market' && townView === 'trade') renderTown(); if (tab === 'social' && socialTab === 'friends') renderFriends(); if (PV) renderPV(); if (tab === 'me') renderMe(); }
+  if (d.has('market') && tab === 'market' && (townView === 'auction' || townView === 'trade')) renderTown();
   if (d.has('crew') && tab === 'social' && socialTab === 'crew') renderCrew();
   if (d.has('me') && tab === 'me') renderMe();
   if (d.has('pv') && PV) renderPV();
@@ -351,7 +351,7 @@ function showTab(t, force) {
   if (!force && busy()) { toast('Finish this catch first.'); return; }
   if (phase === 'waiting') { abortCast(''); }
   tab = t;
-  ['fish', 'bag', 'shop', 'market', 'social', 'me'].forEach(k => $('#t-' + k).classList.toggle('on', k === t));
+  ['fish', 'bag', 'market', 'social', 'me'].forEach(k => $('#t-' + k).classList.toggle('on', k === t));
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.id === t));
   $('#main').scrollTop = 0;
   renderAll();
@@ -359,7 +359,7 @@ function showTab(t, force) {
 function renderAll() {
   if (!S) return;
   renderHead();
-  ({ fish: renderFish, bag: renderBag, shop: renderShop, market: renderMarket, social: renderSocial, me: renderMe })[tab]();
+  ({ fish: renderFish, bag: () => renderBag(), market: renderTown, social: renderSocial, me: renderMe })[tab]();
 }
 /* light / dark mode: the saved choice wins, otherwise the device setting (set early by a script in index.html) */
 const SUN = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></g></svg>';
@@ -404,14 +404,14 @@ function bagItems() {
   const by = { new: (a, b) => b.i - a.i, old: (a, b) => a.i - b.i, value: (a, b) => b.f.value - a.f.value, size: (a, b) => b.f.size - a.f.size, rarity: (a, b) => b.d.r - a.d.r || b.f.value - a.f.value, name: (a, b) => a.d.name.localeCompare(b.d.name) };
   return list.sort(by[F.s] || by.new);
 }
-function renderBag() {
-  const cap = bagCap(), n = S.bag.length, total = S.bag.reduce((s, f) => s + f.value, 0), F = FLT.bag;
-  let h = '<div class="h"><h2>Bag</h2><span class="muted">' + n + ' / ' + cap + ' fish</span></div><div class="cap"><i style="width:' + Math.min(100, n / cap * 100) + '%"></i></div>';
-  if (!n) h += '<div class="card muted pipcard">' + mascot(64) + '<div>Your bag is empty. Keep a fish after a catch and it shows up here. A bigger boat holds more.</div></div>';
+function renderBag(target) {
+  const sellMode = target === '#sellView', cap = bagCap(), n = S.bag.length, total = S.bag.reduce((s, f) => s + f.value, 0), F = FLT.bag;
+  let h = '<div class="h"><h2>' + (sellMode ? 'Your fish' : 'Bag') + '</h2><span class="muted">' + n + ' / ' + cap + ' fish</span></div><div class="cap"><i style="width:' + Math.min(100, n / cap * 100) + '%"></i></div>';
+  if (!n) h += '<div class="card muted pipcard">' + mascot(64) + '<div>' + (sellMode ? 'You have no fish to sell. Keep a fish after a catch and it shows up here.' : 'Your bag is empty. Keep a fish after a catch and it shows up here. A bigger boat holds more.') + '</div></div>';
   else {
     const items = bagItems(), open = !!MORE.bag, shown = open ? items : items.slice(0, PAGE.bag), filtered = items.length !== n;
     h += '<button class="btn primary" type="button" data-act="sellall">Sell all for ' + coinsHTML(total) + '</button>';
-    h += '<div class="fbar"><input type="search" id="bagq" data-flt="bag.q" placeholder="Search your fish" aria-label="Search your fish" value="' + esc(F.q) + '">' +
+    h += '<div class="fbar"><input type="search" id="' + (sellMode ? 'sellq' : 'bagq') + '" data-flt="bag.q" placeholder="Search your fish" aria-label="Search your fish" value="' + esc(F.q) + '">' +
       '<select data-flt="bag.r" aria-label="Filter by rarity">' + optsHTML(RAREOPTS, F.r) + '</select>' +
       '<select data-flt="bag.s" aria-label="Sort fish">' + optsHTML([['new', 'Newest'], ['old', 'Oldest'], ['value', 'Most valuable'], ['size', 'Biggest'], ['rarity', 'Rarest'], ['name', 'A to Z']], F.s) + '</select></div>';
     if (filtered && items.length) h += '<button class="btn sm" type="button" data-act="sellshown">Sell these ' + items.length + ' for ' + coinsHTML(items.reduce((s, x) => s + x.f.value, 0)) + '</button>';
@@ -421,12 +421,12 @@ function renderBag() {
       const f = x.f, d = x.d;
       h += '<div class="row"><div class="pic">' + fishPic(d) + '</div><div class="info"><b>' + esc(d.name) + '</b><span><span class="pill r' + d.r + '">' + RN[d.r] + '</span> ' + fmtSize(f.size) + '</span></div>' +
         '<div class="stack" style="gap:6px"><button class="btn" type="button" data-act="sell" data-id="' + x.i + '">' + coinsHTML(f.value) + '</button>' +
-        (ONLINE ? '<button class="btn sm" type="button" data-act="auc-new" data-id="' + x.i + '">Auction</button><button class="btn sm" type="button" data-act="share" data-id="' + x.i + '">Share</button>' : '') + '</div></div>';
+        (ONLINE && !sellMode ? '<button class="btn sm" type="button" data-act="auc-new" data-id="' + x.i + '">Auction</button><button class="btn sm" type="button" data-act="share" data-id="' + x.i + '">Share</button>' : '') + '</div></div>';
     });
     h += '</div>';
     if (items.length > PAGE.bag) h += moreBtn('bag', items.length - PAGE.bag, open);
   }
-  setHTML($('#bagView'), h);
+  setHTML($(target || '#bagView'), h);
 }
 
 /* ---------- shop ---------- */
@@ -599,7 +599,7 @@ let AUC = null;
 function openAuctionModal(fish) {
   AUC = { fish }; const d = FISH[fish.fid];
   openModal('List for auction',
-    '<div class="row"><div class="pic">' + fishPic(d) + '</div><div class="info"><b>' + esc(d.name) + '</b><span>' + fmtSize(fish.size) + ' · shop value ' + fish.value.toLocaleString() + ' coins</span></div></div>' +
+    '<div class="row"><div class="pic">' + fishPic(d) + '</div><div class="info"><b>' + esc(d.name) + '</b><span>' + fmtSize(fish.size) + ' · market value ' + fish.value.toLocaleString() + ' coins</span></div></div>' +
     '<div><label for="aprice">Starting price (coins)</label><input type="number" id="aprice" min="1" max="10000000" inputmode="numeric" value="' + Math.round(fish.value * 1.2) + '"></div>' +
     '<div><label for="adur">Duration</label><select id="adur"><option value="5">5 minutes</option><option value="60" selected>1 hour</option><option value="360">6 hours</option><option value="1440">24 hours</option></select></div>' +
     '<p class="hint">You pay a 5% fee if it sells. You can cancel before the first bid.</p><div class="err" id="aerr"></div>' +
@@ -610,7 +610,7 @@ async function listAuction() {
   if (i < 0) { closeModal(); return; }
   if (!(price >= 1 && price <= 10000000)) { $('#aerr').textContent = 'Enter a starting price between 1 and 10,000,000.'; return; }
   const fish = S.bag.splice(i, 1)[0]; persist(); renderHead();
-  try { await DB.createAuction({ fid: fish.fid, size: fish.size, value: fish.value }, price, mins); closeModal(); toast('Listed for auction.'); DB.saveNow(S); showTab('market', true); }
+  try { await DB.createAuction({ fid: fish.fid, size: fish.size, value: fish.value }, price, mins); closeModal(); toast('Listed for auction.'); DB.saveNow(S); townView = 'auction'; showTab('market', true); }
   catch (e) { S.bag.splice(i, 0, fish); persist(); $('#aerr').textContent = 'Could not list the fish. Try again.'; renderAll(); }
 }
 
@@ -806,7 +806,7 @@ function openComments(pid) {
     '<div class="card"><div class="muted" style="font-size:13px">' + esc(nameOf(p.uid)) + '</div><div class="txt" style="white-space:pre-wrap;overflow-wrap:anywhere">' + esc(p.text) + '</div></div>' +
     '<div class="cmlist" id="cmlist"></div>' +
     '<div class="chatform"><label for="cmText" class="sr">Comment</label><input type="text" id="cmText" maxlength="300" placeholder="Write a comment"><button class="btn primary" type="button" data-act="cm-send">Send</button></div>');
-  renderComments();
+  renderComments(); $('#modal .in').classList.add('tall');
 }
 function renderComments() {
   const el = $('#cmlist'); if (!el || !CM) return;
@@ -1033,21 +1033,21 @@ async function doDelete() {
 
 /* ---------- modal ---------- */
 /* "Are you sure?" box that sits on top of everything, so it also works inside other windows */
-function askConfirm(title, text, yes, cb) {
+function askConfirm(title, text, yes, cb, kind) {
   const old = $('#cfm'); if (old) old.remove();
   const d = document.createElement('div'); d.id = 'cfm';
-  d.innerHTML = '<div class="in" role="alertdialog" aria-modal="true" aria-labelledby="cfmT"><h2 id="cfmT"></h2><p class="muted"></p><div class="acts"><button type="button" class="btn" data-cfm="no">Keep it</button><button type="button" class="btn danger" data-cfm="yes"></button></div></div>';
+  d.innerHTML = '<div class="in" role="alertdialog" aria-modal="true" aria-labelledby="cfmT"><h2 id="cfmT"></h2><p class="muted"></p><div class="acts"><button type="button" class="btn" data-cfm="no">Keep it</button><button type="button" class="btn ' + (kind === 'ok' ? 'primary' : 'danger') + '" data-cfm="yes"></button></div></div>';
   d.querySelector('h2').textContent = title; d.querySelector('p').textContent = text; d.querySelector('[data-cfm=yes]').textContent = yes || 'Delete';
   d.addEventListener('click', e => { const b = e.target.closest('[data-cfm]'); if (!b && e.target !== d) return; d.remove(); if (b && b.dataset.cfm === 'yes') cb(); });
   document.body.appendChild(d); d.querySelector('[data-cfm=no]').focus();
 }
 function openModal(title, html) { $('#modalTitle').textContent = title; $('#modalBody').innerHTML = html; $('#modal').hidden = false; $('#modal .in').scrollTop = 0; }
-function closeModal() { ADM = false; AQM = false; DLY = false; LGOPEN = false; if (CTU) { CTU(); CTU = null; } CT = null; RP = null; if (DMU) { DMU(); DMU = null; } DMF = null; TR = null; $('#modal').hidden = true; $('#modalBody').innerHTML = ''; CM = null; AUC = null; SH = null; AC = null; if (AV && AV.root === $('#modal')) AV = null; }
+function closeModal() { $('#modal .in').classList.remove('tall'); ADM = false; AQM = false; DLY = false; LGOPEN = false; if (CTU) { CTU(); CTU = null; } CT = null; RP = null; if (DMU) { DMU(); DMU = null; } DMF = null; TR = null; $('#modal').hidden = true; $('#modalBody').innerHTML = ''; CM = null; AUC = null; SH = null; AC = null; if (AV && AV.root === $('#modal')) AV = null; }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 
 /* ---------- button handling ---------- */
 const ACT = {
-  tab: a => showTab(a.dataset.id),
+  tab: a => { if (a.dataset.id === 'market') townView = ''; showTab(a.dataset.id); },
   stab: a => { socialTab = a.dataset.id; if (socialTab === 'chat') NET.seenChat = NET.chat[0] ? NET.chat[0].t : NET.seenChat; renderSocial(); },
   psort: a => { psort = a.dataset.id; renderPeople(); },
   loc: a => {
@@ -1162,7 +1162,7 @@ const ACT = {
   bell: () => openNotifs(),
   'notif-clear': () => { S.notifs = []; persist(); renderBell(); openNotifs(); },
   'notif-post': a => { closeModal(); openComments(a.dataset.id); },
-  'notif-auction': () => { closeModal(); showTab('market'); },
+  'notif-auction': () => { closeModal(); townView = 'auction'; showTab('market'); },
   settings: () => openSettings(),
   'set-toggle': a => { const k = a.dataset.id; S.set = Object.assign({}, setOf()); S.set[k] = !S.set[k]; persist(); a.classList.toggle('on', S.set[k]); a.setAttribute('aria-checked', S.set[k]); if (k === 'sound' && S.set.sound) FX.play('note'); if (k === 'haptic' && S.set.haptic) FX.buzz(40); },
   'set-test': () => { FX.play('catch'); FX.buzz(40); },
@@ -1205,7 +1205,7 @@ document.addEventListener('input', e => {
   if (t.id === 'setvol') { S.set = Object.assign({}, setOf(), { vol: +t.value }); persist(); return; }
   const f = t.dataset && t.dataset.flt; if (!f) return;
   const [k, p] = f.split('.'); FLT[k][p] = t.value; MORE[k] = false;
-  if (k === 'bag') renderBag(); else renderMarket();
+  if (k === 'bag') { if (tab === 'market') renderBag('#sellView'); else renderBag(); } else renderMarket();
 });
 document.addEventListener('change', e => { if (e.target.id === 'setvol') FX.play('catch'); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && S) DB.saveNow(S); });
@@ -1224,7 +1224,7 @@ function renderBaitRow() {
   const owned = BAITS.filter(b => (S.bait[b.id] || 0) > 0);
   $('#baitRow').innerHTML = '<button type="button" class="chip' + (S.baitEq === 'none' ? ' on' : '') + '" data-act="bait" data-id="none">No bait</button>' +
     owned.map(b => '<button type="button" class="chip' + (S.baitEq === b.id ? ' on' : '') + '" data-act="bait" data-id="' + b.id + '">' + esc(b.n) + ' x' + S.bait[b.id] + '</button>').join('') +
-    (owned.length ? '' : '<span class="hint" style="align-self:center;white-space:nowrap">Buy bait in the Shop</span>');
+    (owned.length ? '' : '<span class="hint" style="align-self:center;white-space:nowrap">Buy bait at the Fishing Store (Town)</span>');
 }
 function updateFishUI() {
   const b = $('#mainbtn'); b.className = 'btn primary'; $('#reelbox').hidden = phase !== 'reeling';
@@ -1317,7 +1317,7 @@ function landed() {
   $('#sheet').hidden = false; setPhase('result'); renderHead(); $('#sell').focus();
 }
 function closeSheet(msg) { $('#sheet').hidden = true; status = ''; say(msg); cur = null; setPhase('idle'); renderAll(); }
-$('#sell').onclick = () => { FX.play('coin'); S.coins += cur.value; S.st.earned += cur.value; qEv('sell', 1); qEv('earn', cur.value); const n = cur.d.name, v = cur.value; checkAch(); persist(); closeSheet('Sold the ' + esc(n) + ' for <b>' + v.toLocaleString() + '</b> coins.'); };
+$('#sell').onclick = () => askConfirm('Sell the ' + cur.d.name + '?', fmtSize(cur.size) + ' for ' + cur.value.toLocaleString() + ' coins.', 'Sell it', () => { if (!cur) return; FX.play('coin'); S.coins += cur.value; S.st.earned += cur.value; qEv('sell', 1); qEv('earn', cur.value); const n = cur.d.name, v = cur.value; checkAch(); persist(); closeSheet('Sold the ' + esc(n) + ' for <b>' + v.toLocaleString() + '</b> coins.'); }, 'ok');
 $('#keep').onclick = () => {
   if (S.bag.length >= bagCap()) return;
   S.bag.push({ fid: cur.d.id, size: cur.size, value: cur.value }); const n = cur.d.name; persist(); closeSheet('Kept the ' + esc(n) + '. Sell it or auction it from your Bag.');
@@ -1875,7 +1875,7 @@ const TUT = [
   ['Cast and hook', 'Tap Cast line, then wait. When the bobber dips and the screen says Bite, tap HOOK IT right away!'],
   ['Reel it in', 'Tap Reel when the white marker is over the green zone. Fill the catch meter before you slip too many times, or the fish gets away.'],
   ['Sell or keep', 'Sell a fish for coins, or keep it in your Bag. Bag fish can go to the Auction, be traded with friends, or be shown in your Display Case.'],
-  ['The Shop', 'Spend coins on better rods and boats. A new boat unlocks new waters. You can also buy bait, enchants and style items.'],
+  ['The Town', 'Open Town to visit the Fishing Store (rods, boats, bait, enchants and style items), the Marketplace (sell fish), the Auction House and the Trade Station.'],
   ['Every day', 'Check Daily for quests and a login reward, join the Contest, and look for the weekend Festival. Weather and time of day change which fish bite!'],
   ['Friends and crews', 'Chat, trade and gift with friends, post your catches, or join a crew to hit weekly goals together. Be kind and have fun!']
 ];
@@ -1932,6 +1932,78 @@ Object.assign(ACT, {
   'cos-equip': a => { const c = COSN[a.dataset.id]; if (!c || !S.cos.own[c.id]) return; S.cos[COSKEY[cosKind(c.id)]] = c.id; FX.play('click'); persist(); renderShop(); },
   'tutorial': () => openTutorial(), 'tut-next': () => { TUTI = Math.min(TUT.length - 1, TUTI + 1); renderTutorial(); }, 'tut-back': () => { TUTI = Math.max(0, TUTI - 1); renderTutorial(); }, 'tut-skip': () => endTutorial(),
   'bk-export': () => exportSave(), 'bk-copy': () => copySave(), 'bk-open': () => openRestore(), 'bk-check': () => checkBackup(), 'bk-go': () => restoreBackup()
+});
+
+/* ================= Town: four places in one tab ================= */
+let townView = '';
+const TOWN = [
+  { id: 'store', n: 'Fishing Store', d: 'Buy rods, boats, bait, enchants and style items.', view: '#shopView' },
+  { id: 'sell', n: 'Marketplace', d: 'Sell the fish in your bag for coins.', view: '#sellView' },
+  { id: 'auction', n: 'Auction House', d: 'Bid on fish or put your own up for auction.', view: '#marketView' },
+  { id: 'trade', n: 'Trade Station', d: 'Trade or gift fish with your friends.', view: '#tradeView' }
+];
+function townArt(id) {
+  const bg = { store: ['#ffb36b', '#d9602f'], sell: ['#7fd6a4', '#2f9a6a'], auction: ['#b9a2ff', '#5a49c9'], trade: ['#7ec8ff', '#3a6fd9'] }[id];
+  let a = '';
+  if (id === 'store') a = '<rect x="20" y="62" width="280" height="7" rx="3" fill="#7a4a2a"/><rect x="20" y="100" width="280" height="7" rx="3" fill="#7a4a2a"/>' +
+    '<rect x="40" y="36" width="26" height="26" rx="6" fill="#fff" opacity=".85"/><circle cx="53" cy="49" r="7" fill="#ff5d73"/><rect x="45" y="30" width="16" height="8" rx="3" fill="#7a4a2a"/>' +
+    '<path d="M120 100 L215 18" stroke="#6b4a2b" stroke-width="5" stroke-linecap="round"/><path d="M215 18 Q240 24 232 52" stroke="#fff" stroke-width="2" fill="none"/><circle cx="232" cy="56" r="5" fill="#ff5d73"/>' +
+    '<path d="M255 62 q-4-22 12-22 q16 0 12 22z" fill="#ffd166"/><path d="M262 40 v-8 h10 v8" fill="none" stroke="#fff" stroke-width="3"/>';
+  else if (id === 'sell') a = '<path d="M20 30 h280 l-14 26 h-252z" fill="#fff"/>' + [0, 1, 2, 3, 4, 5, 6].map(i => '<path d="M' + (20 + i * 40) + ' 30 h20 l-' + (i % 2 ? 0 : 0) + ' 0 l-7 26 h-14z" fill="#e8504a" opacity="' + (i % 2 ? 0 : 1) + '"/>').join('') +
+    '<rect x="30" y="86" width="260" height="22" rx="4" fill="#8a5a33"/><ellipse cx="90" cy="82" rx="30" ry="11" fill="#ffa63d"/><path d="M62 82 l-12-9 v18z" fill="#ffa63d"/><circle cx="104" cy="79" r="3" fill="#fff"/>' +
+    '<ellipse cx="200" cy="80" rx="26" ry="10" fill="#6ea8ff"/><path d="M226 80 l12-8 v16z" fill="#6ea8ff"/><circle cx="188" cy="78" r="3" fill="#fff"/><circle cx="270" cy="76" r="9" fill="#ffd166"/>';
+  else if (id === 'auction') a = '<rect x="80" y="86" width="160" height="16" rx="5" fill="#4a3a96"/><rect x="104" y="72" width="112" height="14" rx="5" fill="#6a56c8"/>' +
+    '<g transform="rotate(-28 160 40)"><rect x="118" y="28" width="68" height="26" rx="7" fill="#c98a4b"/><rect x="146" y="50" width="12" height="46" rx="5" fill="#a56a35"/></g>' +
+    '<g fill="#fff" opacity=".9"><path d="M40 28 l3 8 8 3 -8 3 -3 8 -3-8 -8-3 8-3z"/><path d="M270 40 l2 6 6 2 -6 2 -2 6 -2-6 -6-2 6-2z"/><circle cx="262" cy="86" r="6" fill="#ffd166"/></g>';
+  else a = '<path d="M30 46 q50 -34 110 0 l-8 -9 M140 46 l-10 9" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M290 82 q-50 34 -110 0 l8 9 M180 82 l10 -9" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<ellipse cx="70" cy="86" rx="30" ry="12" fill="#ffa63d"/><path d="M40 86 l-14-10 v20z" fill="#ffa63d"/><circle cx="86" cy="83" r="3" fill="#fff"/><ellipse cx="250" cy="36" rx="30" ry="12" fill="#c77dff"/><path d="M280 36 l14 -10 v20z" fill="#c77dff"/><circle cx="234" cy="33" r="3" fill="#fff"/>';
+  return '<svg viewBox="0 0 320 110" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="tg' + id + '" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="' + bg[0] + '"/><stop offset="1" stop-color="' + bg[1] + '"/></linearGradient></defs><rect width="320" height="110" fill="url(#tg' + id + ')"/>' + a + '</svg>';
+}
+function renderTown() {
+  const menu = $('#townMenu'), sub = $('#townSub'); if (!menu) return;
+  menu.hidden = !!townView; sub.hidden = !townView;
+  if (!townView) {
+    const live = NET.auctions.filter(a => a.status === 'open' && a.endsAt > Date.now()).length, offers = ONLINE ? incoming().length : 0;
+    menu.innerHTML = '<div class="h"><h2>Town</h2><span class="muted">Where do you want to go?</span></div>' + TOWN.map(t =>
+      '<button type="button" class="town" data-act="town-go" data-id="' + t.id + '"><div class="tart">' + townArt(t.id) + '</div><div class="tinfo"><b>' + t.n + '</b><span>' + t.d + '</span></div>' +
+      (t.id === 'auction' && live ? '<i class="tbadge">' + live + ' live</i>' : '') + (t.id === 'trade' && offers ? '<i class="tbadge">' + offers + ' new</i>' : '') + (t.id === 'sell' && S.bag.length ? '<i class="tbadge">' + S.bag.length + ' fish</i>' : '') + '</button>').join('');
+    return;
+  }
+  const T = TOWN.filter(t => t.id === townView)[0];
+  $('#townTitle').textContent = T.n;
+  TOWN.forEach(t => { $(t.view).hidden = t.id !== townView; });
+  ({ store: renderShop, sell: () => renderBag('#sellView'), auction: renderMarket, trade: renderTrade })[townView]();
+}
+function renderTrade() {
+  const el = $('#tradeView'); if (!el) return;
+  if (!ONLINE) { el.innerHTML = offlineCard('The trade station'); return; }
+  const out = NET.trades.filter(t => t.status === 'open' && t.from === DB.uid), inc = incoming();
+  let h = '<div class="card pipcard">' + mascot(56) + '<div>Trade or gift fish with your friends. Your fish waits inside the offer until your friend answers.</div></div>' +
+    '<button class="btn primary big" type="button" data-act="trade-pick">Start a trade</button>';
+  if (inc.length) h += panel('Offers for you', '<div class="list">' + inc.map(tradeRow).join('') + '</div>');
+  if (out.length) h += panel('Your offers', '<div class="list">' + out.map(tradeRow).join('') + '</div>');
+  h += '<div class="stack">' + wantsHTML() + '</div>';
+  setHTML(el, h);
+}
+Object.assign(ACT, {
+  'town-go': a => { townView = a.dataset.id; $('#main').scrollTop = 0; renderTown(); },
+  'town-back': () => { townView = ''; $('#main').scrollTop = 0; renderTown(); },
+  'trade-pick': () => {
+    const fr = Object.keys(NET.friends).sort((a, b) => (isOn(b) - isOn(a)) || nameOf(a).localeCompare(nameOf(b)));
+    openModal('Trade with a friend', fr.length ? '<div class="stack">' + fr.map(id => '<div class="prow2">' + avDot(id) + '<div class="info"><b>' + esc(nameOf(id)) + '</b><span>' + (isOn(id) ? 'Online now' : 'Offline') + '</span></div><button class="btn primary sm" type="button" data-act="trade-open" data-id="' + esc(id) + '">Trade</button></div>').join('') + '</div>'
+      : '<p class="muted">You have no friends yet. Open Social, then People, and tap Add friend. You can trade once they accept.</p><button class="btn primary big" type="button" data-act="modal-close">OK</button>');
+  }
+});
+/* ask before selling fish */
+['sell', 'sellall', 'sellshown'].forEach(k => {
+  const orig = ACT[k];
+  ACT[k] = (a, e) => {
+    let t, m;
+    if (k === 'sell') { const f = S.bag[+a.dataset.id]; if (!f || !FISH[f.fid]) return; t = 'Sell the ' + FISH[f.fid].name + '?'; m = fmtSize(f.size) + ' for ' + f.value.toLocaleString() + ' coins.'; }
+    else if (k === 'sellall') { if (!S.bag.length) return; t = 'Sell everything?'; m = 'All ' + S.bag.length + ' fish in your bag for ' + S.bag.reduce((s, f) => s + f.value, 0).toLocaleString() + ' coins.'; }
+    else { const it = bagItems(); if (!it.length) return; t = 'Sell these ' + it.length + ' fish?'; m = 'You will get ' + it.reduce((s, x) => s + x.f.value, 0).toLocaleString() + ' coins.'; }
+    askConfirm(t, m, 'Sell', () => orig(a, e), 'ok');
+  };
 });
 
 function frame(now) {
