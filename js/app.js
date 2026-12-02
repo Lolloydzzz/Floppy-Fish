@@ -93,7 +93,7 @@ async function boot() {
   $('#bootfish').innerHTML = fishSVG('#ff8a3d');
   try {
     if (typeof DB === 'undefined') throw new Error('The database file did not load. Check the script lines at the bottom of index.html.');
-    if (!DB.subTrades || !DB.subCrews || !DB.subMarket) STALE.push('js/db.' + (DB.acct && DB.acct.mode === 'claude' ? 'claude' : 'firebase') + '.js');
+    if (!DB.subTrades || !DB.subCrews || !DB.subMarket || !DB.reactDM) STALE.push('js/db.' + (DB.acct && DB.acct.mode === 'claude' ? 'claude' : 'firebase') + '.js');
     if (STALE.length) { bootError('These files are older than the rest: ' + STALE.join(', ') + '. Upload the newest copy of each to GitHub (replace the old one), wait a minute, then refresh with Ctrl+Shift+R.'); return; }
     const ready = await withTimeout(DB.init().then(() => true), 12000, false);
     if (!ready) { DB.online = false; DB.why = 'The game server did not answer in time, so you are playing offline on this device.'; }
@@ -219,9 +219,8 @@ function flush() {
   raf = 0; const d = new Set(DIRTY); DIRTY.clear();
   if (d.has('players')) ['feed', 'chat', 'market', 'mkt', 'people', 'me', 'pv', 'comments', 'admin', 'friends'].forEach(k => d.add(k));
   if (d.has('feed') && tab === 'social' && socialTab === 'feed') renderFeed();
-  if (d.has('chat')) renderChat();
   if (d.has('people') && tab === 'social' && socialTab === 'people') renderPeople();
-  if (d.has('friends')) { if (tab === 'market' && townView === 'trade') renderTown(); if (tab === 'social' && socialTab === 'friends') renderFriends(); if (PV) renderPV(); if (tab === 'me') renderMe(); }
+  if (d.has('friends')) { if (tab === 'market' && townView === 'trade') renderTown(); if (tab === 'social' && socialTab === 'friends') renderFriends(); if (tab === 'social' && socialTab === 'chats') renderChats(); if (PV) renderPV(); if (tab === 'me') renderMe(); }
   if ((d.has('market') || d.has('mkt')) && tab === 'market' && (townView === 'auction' || townView === 'trade' || townView === 'sell')) renderTown();
   if (d.has('crew') && tab === 'social' && socialTab === 'crew') renderCrew();
   if (d.has('me') && tab === 'me') renderMe();
@@ -231,7 +230,6 @@ function flush() {
 }
 function subscribe() {
   DB.subPlayers(l => { NET.players = {}; l.forEach(p => { NET.players[p.id] = p; }); dirty('players'); });
-  DB.subChat(l => { NET.chat = l; if (!NET.chatInit) { NET.chatInit = true; NET.seenChat = l[0] ? l[0].t : 0; } dirty('chat'); });
   DB.subPosts(l => { NET.posts = l; dirty('feed'); });
   DB.subComments(l => { NET.comments = l; dirty('feed'); dirty('comments'); });
   DB.subReacts(l => { NET.reacts = l; dirty('feed'); });
@@ -501,13 +499,16 @@ function doPrestige() {
 /* ---------- aquarium ---------- */
 function tankHTML(aq, show) {
   aq = aq || { bg: 'pond', decor: [] };
-  const bg = BG[aq.bg] || BG.pond, fish = (show || []).filter(f => FISH[f.fid]).slice(0, 6), slots = [6, 22, 38, 54, 70, 86];
-  const ys = [10, 30, 50, 20, 40, 58];
-  let h = '<div class="tank" style="--ta:' + bg.a + ';--tb:' + bg.b + ';--ts:' + bg.s + '" role="img" aria-label="Aquarium with ' + fish.length + ' fish">';
-  h += '<i class="tbub b1"></i><i class="tbub b2"></i><i class="tbub b3"></i>';
-  fish.forEach((f, i) => { h += '<div class="tf" style="--y:' + ys[i] + '%;--d:' + (16 + i * 3) + 's;--dl:-' + (i * 4.3).toFixed(1) + 's"><div class="tfi">' + fishPic(FISH[f.fid]) + '</div></div>'; });
-  (aq.decor || []).filter(id => DEC[id]).slice(0, 6).forEach((id, i) => { h += '<div class="td" style="left:' + slots[i] + '%">' + decorSVG(id) + '</div>'; });
-  h += '<div class="tsand"></div></div>';
+  const bg = BG[aq.bg] || BG.pond, fish = (show || []).filter(f => FISH[f.fid]).slice(0, 6), slots = [8, 23, 38, 54, 70, 86];
+  const ys = [14, 34, 52, 24, 44, 62], night = aq.bg === 'night' || aq.bg === 'deep';
+  let h = '<div class="aqwrap"><div class="tlid"><i></i><i></i><i></i></div><div class="tank' + (night ? ' dark' : '') + '" style="--ta:' + bg.a + ';--tb:' + bg.b + ';--ts:' + bg.s + '" role="img" aria-label="Aquarium with ' + fish.length + ' fish">';
+  h += '<div class="trays"><i></i><i></i><i></i><i></i></div>';
+  h += '<svg class="tbk" viewBox="0 0 300 120" preserveAspectRatio="none" aria-hidden="true"><g fill="rgba(10,60,50,.28)"><path class="sw" d="M20 120 C10 90 34 80 22 40 C40 80 36 96 40 120Z"/><path class="sw s2" d="M44 120 C40 100 58 90 52 62 C66 92 58 104 64 120Z"/><path class="sw s3" d="M250 120 C240 86 266 76 254 36 C272 78 266 98 272 120Z"/><path class="sw" d="M276 120 C272 100 288 92 282 70 C296 96 288 106 294 120Z"/></g><g fill="rgba(0,30,50,.22)"><ellipse cx="150" cy="122" rx="60" ry="22"/><ellipse cx="210" cy="124" rx="40" ry="16"/></g></svg>';
+  h += '<i class="tplank" style="left:12%;top:30%"></i><i class="tplank" style="left:44%;top:62%;animation-delay:-3s"></i><i class="tplank" style="left:71%;top:22%;animation-delay:-6s"></i><i class="tplank" style="left:88%;top:55%;animation-delay:-9s"></i>';
+  h += '<i class="tbub b1"></i><i class="tbub b2"></i><i class="tbub b3"></i><i class="tbub b4"></i><i class="tbub b5"></i>';
+  fish.forEach((f, i) => { h += '<div class="tf" style="--y:' + ys[i] + '%;--d:' + (17 + i * 3) + 's;--dl:-' + (i * 4.3).toFixed(1) + 's"><div class="tfi" style="animation-delay:-' + (i * 1.3).toFixed(1) + 's">' + fishPic(FISH[f.fid]) + '</div></div>'; });
+  (aq.decor || []).filter(id => DEC[id]).slice(0, 6).forEach((id, i) => { h += '<div class="td" style="left:' + slots[i] + '%;animation-delay:-' + i * .7 + 's">' + decorSVG(id) + '</div>'; });
+  h += '<div class="tsand"></div><div class="tsurf"></div><div class="tglass"></div></div><div class="tbase"></div></div>';
   if (!fish.length) h += '<p class="muted" style="margin-top:8px">No fish yet. Add fish to the Display Case and they swim here.</p>';
   return h;
 }
@@ -622,10 +623,10 @@ function renderSocial() {
   $('#seg').hidden = !ONLINE;
   let off = $('#socOff'); if (!off) { off = document.createElement('div'); off.id = 'socOff'; $('#seg').after(off); }
   off.hidden = ONLINE; if (!ONLINE) off.innerHTML = offlineCard('Social features');
-  ['feed', 'chat', 'people', 'friends', 'crew'].forEach(k => { $('#s-' + k).hidden = !ONLINE || socialTab !== k; });
+  ['feed', 'chats', 'people', 'friends', 'crew'].forEach(k => { $('#s-' + k).hidden = !ONLINE || socialTab !== k; });
   document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.id === socialTab));
   if (!ONLINE) return;
-  if (socialTab === 'feed') renderFeed(); else if (socialTab === 'chat') renderChat(true); else if (socialTab === 'friends') renderFriends(); else if (socialTab === 'crew') renderCrew(); else renderPeople();
+  if (socialTab === 'feed') renderFeed(); else if (socialTab === 'chats') renderChats(); else if (socialTab === 'friends') renderFriends(); else if (socialTab === 'crew') renderCrew(); else renderPeople();
   renderSocDot();
 }
 function renderFeed() {
@@ -642,18 +643,21 @@ function renderFeed() {
       '<button class="btn" type="button" data-act="comments" data-id="' + esc(p.id) + '">Comments ' + (cc[p.id] || 0) + '</button></div></article>';
   }).join('') : '<div class="card muted">No posts yet. Be the first to share a catch.</div>';
 }
-function renderChat(forceScroll) {
-  if (!ONLINE) return;
-  const visible = tab === 'social' && socialTab === 'chat', latest = NET.chat[0];
-  if (visible) {
-    const box = $('#chatList'), near = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-    box.innerHTML = NET.chat.length ? NET.chat.slice().reverse().map(m => m.sys
-      ? '<div class="msg sys">' + esc(nameOf(m.uid)) + ' ' + esc(m.text) + (isAdmin() ? '<button type="button" class="link xdel" data-act="chat-del" data-id="' + esc(m.id) + '">delete</button>' : '') + '</div>'
-      : '<div class="msg' + (m.uid === DB.uid ? ' me' : '') + '">' + ava(avOf(m.uid), 'sm') + '<div class="b"><div class="n">' + whoBtn(m.uid) + '<time>' + timeAgo(m.t) + '</time>' + (m.uid !== DB.uid ? '<button type="button" class="link xdel" data-act="report" data-kind="chat" data-id="' + esc(m.id) + '" data-uid="' + esc(m.uid) + '">report</button>' : '') + (isAdmin() && m.uid !== DB.uid ? '<button type="button" class="link xdel" data-act="chat-del" data-id="' + esc(m.id) + '">delete</button>' : '') + '</div><div class="t">' + esc(m.text) + '</div></div></div>'
-    ).join('') : '<div class="muted">No messages yet. Say hello.</div>';
-    if (near || forceScroll) box.scrollTop = box.scrollHeight;
-    if (latest) NET.seenChat = latest.t;
-  }
+let chFilter = 'all';
+function renderChats() {
+  const box = $('#chatsList'); if (!box || !ONLINE) return;
+  const q = ($('#chq').value || '').trim().toLowerCase();
+  document.querySelectorAll('#chf button').forEach(b => b.classList.toggle('on', b.dataset.id === chFilter));
+  const rows = Object.keys(NET.friends).filter(id => (!q || nameOf(id).toLowerCase().includes(q)) && (chFilter === 'all' || unreadDM(id)))
+    .sort((x, y) => ((NET.dmLast[y] && NET.dmLast[y].t) || 0) - ((NET.dmLast[x] && NET.dmLast[x].t) || 0) || nameOf(x).localeCompare(nameOf(y)));
+  let h = '';
+  if (S.crew && myCrew() && chFilter === 'all' && (!q || 'crew chat'.includes(q))) h += '<button type="button" class="crow" data-act="stab" data-id="crew"><div class="avw">' + ava(avOf(DB.uid), '') + '</div><div><b>' + esc(myCrew().name) + ' (crew)</b><span class="pv">Open your crew chat</span></div><span></span></button>';
+  h += rows.map(id => {
+    const m = NET.dmLast[id], un = unreadDM(id);
+    return '<button type="button" class="crow' + (un ? ' un' : '') + '" data-act="dm-open" data-id="' + esc(id) + '"><div class="avw">' + ava(avOf(id), '') + ondot(id) + '</div><div><b>' + esc(nameOf(id)) + '</b><span class="pv">' +
+      (m ? esc((m.uid === DB.uid ? 'You: ' : '') + m.text) + ' · ' + timeAgo(m.t) : 'Say hi to your friend') + '</span></div>' + (un ? '<i class="ub"></i>' : '<span></span>') + '</button>';
+  }).join('');
+  box.innerHTML = h || '<div class="card muted">' + (Object.keys(NET.friends).length ? (chFilter === 'unread' ? 'No unread chats.' : 'No chats match.') : 'No chats yet. Open People, add a friend, then message them here.') + '</div>';
   renderSocDot();
 }
 function renderPeople() {
@@ -684,10 +688,9 @@ function friendBtn(uid) {
 }
 function renderSocDot() {
   const el = $('#socdot'); if (!el) return;
-  const visible = tab === 'social' && socialTab === 'chat', latest = NET.chat[0];
-  const chatUnread = !!(!visible && latest && latest.t > NET.seenChat && latest.uid !== DB.uid);
-  const pend = NET.reqs.length + incoming().length + Object.keys(NET.friends).filter(unreadDM).length;
-  el.hidden = !(chatUnread || pend); el.textContent = pend ? (pend > 9 ? '9+' : pend) : '!';
+  const unread = Object.keys(NET.friends).filter(unreadDM).length, pend = NET.reqs.length + incoming().length + unread;
+  el.hidden = !pend; el.textContent = pend > 9 ? '9+' : pend;
+  const cd = $('#chdot'); if (cd) { cd.hidden = !unread; cd.textContent = unread > 9 ? '9+' : unread; }
 }
 const askText = t => t.swap ? 'wants one of your fish in return' : t.askCoins > 0 ? 'for ' + t.askCoins.toLocaleString() + ' coins' : 'as a gift';
 function tradeRow(t) {
@@ -721,30 +724,79 @@ function syncDMSubs() {
     DMSUB[fid] = DB.subDMLast(fid, l => { NET.dmLast[fid] = l[0] || null; renderSocDot(); dirty('friends'); });
   });
 }
-/* private messages */
-let DMF = null, DMU = null;
+/* private messages: a full-screen chat with reply and 5-emoji reactions on long press */
+let DMF = null, DMU = null, REPLY = null, RXID = null;
+const EMOJIS = ['❤️', '😂', '😮', '😢', '👍'];
+const clock = t => { const d = new Date(t), today = new Date(); return (d.toDateString() === today.toDateString() ? '' : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ') + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
 function openDM(fid) {
-  DMF = fid;
-  openModal('Chat with ' + nameOf(fid), '<div class="chatbox" id="dmList" aria-live="polite"></div><form class="chatform" id="dmForm" autocomplete="off"><label for="dmText" class="sr">Message</label><input type="text" id="dmText" maxlength="300" placeholder="Write a message..."><button class="btn primary" type="submit">Send</button></form>' +
-    '<button type="button" class="link" data-act="fr-remove" data-id="' + esc(fid) + '">Remove from friends</button>');
-  DMF = fid;                                   // openModal clears the open chat, so set it again
-  if (DMU) DMU();
-  DMU = DB.subDM(fid, l => { NET.dm = l; renderDM(); });
+  if (DMU) DMU(); DMF = fid; REPLY = null; NET.dm = [];
+  $('#thread').hidden = false; renderThreadHead(); renderReplyBar();
+  $('#thList').innerHTML = '<div class="muted tsep">Loading...</div>';
+  DMU = DB.subDM(fid, l => { NET.dm = l; renderDM(true); });
 }
-function renderDM() {
-  const box = $('#dmList'); if (!box || !DMF) return;
-  const l = NET.dm || [], near = box.scrollHeight - box.scrollTop - box.clientHeight < 80 || !box.children.length;
-  box.innerHTML = l.length ? l.slice().reverse().map(m => '<div class="msg' + (m.uid === DB.uid ? ' me' : '') + '"><div class="b"><div class="n"><time>' + timeAgo(m.t) + '</time></div><div class="t">' + esc(m.text) + '</div></div></div>').join('') : '<div class="muted">No messages yet. Say hello.</div>';
+function renderThreadHead() {
+  if (!DMF) return;
+  $('#thWho').innerHTML = '<div class="avw">' + ava(avOf(DMF), '') + ondot(DMF) + '</div><div style="min-width:0"><b>' + esc(nameOf(DMF)) + '</b><span>' + (isOn(DMF) ? 'Active now' : NET.presence[DMF] ? 'Active ' + timeAgo(NET.presence[DMF]) : 'Offline') + '</span></div>';
+}
+function closeThread() { if (DMU) { DMU(); DMU = null; } DMF = null; REPLY = null; $('#thread').hidden = true; $('#rxPop').hidden = true; renderChats(); renderSocDot(); }
+function renderReplyBar() {
+  const r = $('#thReply'); r.hidden = !REPLY;
+  if (REPLY) r.innerHTML = '<span>Replying to <b>' + esc(REPLY.uid === DB.uid ? 'yourself' : nameOf(REPLY.uid)) + '</b>: ' + esc(REPLY.text) + '</span><button type="button" data-act="th-cancel-reply" aria-label="Cancel reply">&times;</button>';
+}
+function renderDM(stick) {
+  const box = $('#thList'); if (!box || !DMF) return;
+  const l = (NET.dm || []).slice().reverse(), near = stick || box.scrollHeight - box.scrollTop - box.clientHeight < 90;
+  let h = '', prev = null;
+  l.forEach((m, i) => {
+    const me = m.uid === DB.uid, nxt = l[i + 1];
+    if (!prev || m.t - prev.t > 900000) h += '<div class="tsep">' + clock(m.t) + '</div>';
+    const rx = m.rx || {}, rl = Object.keys(rx).filter(k => rx[k]), cnt = {}; rl.forEach(k => { cnt[rx[k]] = (cnt[rx[k]] || 0) + 1; });
+    const chips = rl.length ? '<span class="rxs">' + Object.keys(cnt).map(e => e + (cnt[e] > 1 ? ' ' + cnt[e] : '')).join(' ') + '</span>' : '';
+    const last = !nxt || nxt.uid !== m.uid;
+    h += '<div class="mrow' + (me ? ' me' : '') + '">' + (me ? '' : last ? ava(avOf(m.uid), 'sm') : '<span class="sp"></span>') + '<div class="bwrap' + (rl.length ? ' hasrx' : '') + '">' +
+      (m.rto ? '<div class="rq"><b>' + esc(m.rto.uid === DB.uid ? 'You' : nameOf(m.rto.uid)) + '</b> ' + esc(m.rto.text) + '</div>' : '') +
+      '<div class="bub" data-mid="' + esc(m.id) + '">' + esc(m.text) + '</div>' + chips + '</div></div>';
+    prev = m;
+  });
+  box.innerHTML = h || '<div class="muted tsep">No messages yet. Say hello.</div>';
   if (near) box.scrollTop = box.scrollHeight;
-  if (l[0] && l[0].uid !== DB.uid && (S.dmSeen[DMF] || 0) < l[0].t) { S.dmSeen[DMF] = l[0].t; persist(); renderSocDot(); }
+  renderThreadHead();
+  const m0 = NET.dm[0]; if (m0 && m0.uid !== DB.uid && (S.dmSeen[DMF] || 0) < m0.t) { S.dmSeen[DMF] = m0.t; persist(); renderSocDot(); }
 }
 document.addEventListener('submit', async e => {
   if (e.target.id !== 'dmForm') return;
   e.preventDefault();
   const t = $('#dmText').value.trim(); if (!t || !DMF || muted() || slow('dm')) return;
-  $('#dmText').value = '';
-  try { await DB.sendDM(DMF, t); } catch (er) { toast('Message not sent.'); $('#dmText').value = t; }
+  const rto = REPLY ? { uid: REPLY.uid, text: REPLY.text.slice(0, 80) } : null;
+  $('#dmText').value = ''; REPLY = null; renderReplyBar();
+  try { await DB.sendDM(DMF, t, rto); S.st.chats++; checkAch(); persist(); } catch (er) { toast('Message not sent.'); $('#dmText').value = t; }
 });
+/* long press (or right click) on a bubble opens the reaction bar */
+let lpT = null, lpXY = null, lpDone = false;
+function showRx(mid, el) {
+  const m = (NET.dm || []).find(x => x.id === mid); if (!m) return; RXID = mid; lpDone = true;
+  try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
+  const mine = (m.rx || {})[DB.uid], r = el.getBoundingClientRect(), pop = $('#rxBox');
+  pop.innerHTML = '<div class="emo">' + EMOJIS.map(e => '<button type="button" data-act="th-rx" data-e="' + e + '"' + (mine === e ? ' class="on"' : '') + '>' + e + '</button>').join('') + '</div>' +
+    '<div class="acts3"><button type="button" data-act="th-reply">Reply</button><button type="button" data-act="th-copy">Copy</button></div>';
+  $('#rxPop').hidden = false;
+  const pw = pop.offsetWidth, ph = pop.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+  let top = r.top - ph - 8; if (top < 8) top = Math.min(r.bottom + 8, vh - ph - 8);
+  pop.style.top = top + 'px'; pop.style.left = Math.max(8, Math.min(vw - pw - 8, r.left + r.width / 2 - pw / 2)) + 'px';
+}
+(() => {
+  const L = $('#thList'), clear = () => { if (lpT) { clearTimeout(lpT); lpT = null; } };
+  L.addEventListener('pointerdown', e => { const b = e.target.closest('.bub'); if (!b) return; lpDone = false; lpXY = [e.clientX, e.clientY]; clear(); lpT = setTimeout(() => showRx(b.dataset.mid, b), 420); });
+  L.addEventListener('pointermove', e => { if (lpT && lpXY && Math.hypot(e.clientX - lpXY[0], e.clientY - lpXY[1]) > 10) clear(); });
+  ['pointerup', 'pointercancel', 'pointerleave', 'scroll'].forEach(ev => L.addEventListener(ev, clear, true));
+  L.addEventListener('contextmenu', e => { const b = e.target.closest('.bub'); if (b) { e.preventDefault(); clear(); showRx(b.dataset.mid, b); } });
+})();
+async function reactDM(emoji) {
+  const m = (NET.dm || []).find(x => x.id === RXID); if (!m || !DMF) return;
+  const cur = (m.rx || {})[DB.uid], next = cur === emoji ? '' : emoji;
+  m.rx = Object.assign({}, m.rx, { [DB.uid]: next }); renderDM(false);
+  try { await DB.reactDM(DMF, m.id, next); } catch (e) { toast('Could not react.'); }
+}
 /* trading: your fish waits inside the offer until it is answered */
 let TR = null;
 const fishOpts = () => S.bag.map((f, i) => FISH[f.fid] ? '<option value="' + i + '">' + esc(FISH[f.fid].name) + ' · ' + fmtSize(f.size) + ' · worth ' + f.value.toLocaleString() + '</option>' : '').join('');
@@ -793,12 +845,7 @@ async function answerTrade(id, action, myIdx) {
 }
 const lastSend = {};
 const slow = kind => { const n = Date.now(); if (n - (lastSend[kind] || 0) < 1500) { toast('Slow down a little.'); return true; } lastSend[kind] = n; return false; };
-$('#chatForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  const t = $('#chatText').value.trim(); if (!t || muted() || slow('chat')) return;
-  $('#chatText').value = '';
-  try { await DB.sendChat(t, false); S.st.chats++; checkAch(); persist(); } catch (er) { toast('Message not sent.'); $('#chatText').value = t; }
-});
+$('#chq').addEventListener('input', renderChats);
 $('#psearch').addEventListener('input', renderPeople);
 
 let CM = null;
@@ -1064,7 +1111,7 @@ function sailTo(name, done) {
 /* ---------- button handling ---------- */
 const ACT = {
   tab: a => { if (a.dataset.id === 'market') townView = ''; showTab(a.dataset.id); },
-  stab: a => { socialTab = a.dataset.id; if (socialTab === 'chat') NET.seenChat = NET.chat[0] ? NET.chat[0].t : NET.seenChat; renderSocial(); },
+  stab: a => { socialTab = a.dataset.id; renderSocial(); },
   psort: a => { psort = a.dataset.id; renderPeople(); },
   loc: a => {
     if (busy()) { toast('Finish this catch first.'); return; }
@@ -1156,13 +1203,21 @@ const ACT = {
   'adm-gift': () => { const uid = $('#gplayer').value, n = Math.floor(+$('#gamt').value); if (!uid || !(n >= 1 && n <= 1000000)) { toast('Pick a player and 1 to 1,000,000 coins.'); return; } tryAdmin(() => DB.gift(uid, n), 'Sent ' + n.toLocaleString() + ' coins to ' + nameOf(uid) + '.'); },
   'adm-ban': () => { const uid = $('#bplayer').value; if (!uid) return; if (NET.admins[uid]) { toast('You cannot mute another admin.'); return; } tryAdmin(() => DB.ban(uid, nameOf(uid), $('#breason').value.trim()), nameOf(uid) + ' is muted.'); },
   'adm-unban': a => tryAdmin(() => DB.unban(a.dataset.id), 'Player unmuted.'),
+  'th-back': () => closeThread(),
+  'th-close': a => { if (a === document.getElementById('rxPop') || true) $('#rxPop').hidden = true; },
+  'th-menu': () => { if (!DMF) return; const f = DMF, id = ' data-id="' + esc(f) + '"'; openModal(nameOf(f), '<div class="stack"><button class="btn" type="button" data-act="trade-open"' + id + '>Trade / Gift a fish</button><button class="btn" type="button" data-act="gift-open"' + id + '>Gift coins</button><button class="btn" type="button" data-act="profile"' + id + '>View profile</button><button class="btn danger" type="button" data-act="fr-remove"' + id + '>Remove from friends</button></div>'); },
+  'th-rx': a => { $('#rxPop').hidden = true; reactDM(a.dataset.e); },
+  'th-reply': () => { const m = (NET.dm || []).find(x => x.id === RXID); $('#rxPop').hidden = true; if (!m) return; REPLY = { id: m.id, uid: m.uid, text: m.text.slice(0, 80) }; renderReplyBar(); $('#dmText').focus(); },
+  'th-copy': () => { const m = (NET.dm || []).find(x => x.id === RXID); $('#rxPop').hidden = true; if (m && navigator.clipboard) navigator.clipboard.writeText(m.text).then(() => toast('Copied.'), () => {}); },
+  'th-cancel-reply': () => { REPLY = null; renderReplyBar(); },
+  chf: a => { chFilter = a.dataset.id; renderChats(); },
   'chat-del': a => askConfirm('Delete this chat message?', 'It will disappear for everyone.', 'Delete message', () => tryAdmin(() => DB.delChat(a.dataset.id))),
   'fr-add': async a => { if (muted()) return; try { await DB.sendReq(a.dataset.id); toast('Friend request sent.'); } catch (e) { toast('Could not send the request.'); } },
   'fr-cancel': async a => { try { await DB.cancelReq(a.dataset.id); toast('Request cancelled.'); } catch (e) { toast('Could not cancel.'); } },
   'fr-accept': async a => { try { await DB.acceptReq(a.dataset.id); toast('You are now friends with ' + nameOf(a.dataset.id) + '.'); FX.play('ach'); } catch (e) { toast('Could not accept the request.'); } },
   'fr-decline': async a => { try { await DB.declineReq(a.dataset.id); toast('Request declined.'); } catch (e) { toast('Could not decline.'); } },
   'fr-remove': a => openModal('Remove friend', '<p>Remove <b>' + esc(nameOf(a.dataset.id)) + '</b> from your friends?</p><button class="btn danger big" type="button" data-act="fr-remove-go" data-id="' + esc(a.dataset.id) + '">Remove</button>'),
-  'fr-remove-go': async a => { try { await DB.unfriend(a.dataset.id); closeModal(); toast('Removed from friends.'); } catch (e) { toast('Could not remove.'); } },
+  'fr-remove-go': async a => { try { await DB.unfriend(a.dataset.id); if (DMF === a.dataset.id) closeThread(); closeModal(); toast('Removed from friends.'); } catch (e) { toast('Could not remove.'); } },
   'dm-open': a => { if (PV) closePV(); openDM(a.dataset.id); },
   'trade-open': a => { if (PV) closePV(); openTrade(a.dataset.id); },
   'trade-go': () => sendTrade(),
@@ -1322,7 +1377,6 @@ function landed() {
   { const bp = bobberPos(); splash(bp[0], bp[1] + 14, 14); }
   FX.play('splash'); FX.play(d.r >= 3 ? 'rare' : 'catch'); FX.buzz(d.r >= 3 ? [40, 40, 90] : 30);
   cur = { d, size, value }; checkAch(); persist();
-  if (ONLINE && d.r >= 3) DB.sendChat('caught a ' + RN[d.r] + ' ' + d.name + ' (' + fmtSize(size) + ')!', true).catch(() => {});
   $('#shfish').innerHTML = fishPic(d);
   $('#shbadges').innerHTML = badges.map(t => '<span class="badge">' + esc(t) + '</span>').join('');
   $('#shn').textContent = d.name;
