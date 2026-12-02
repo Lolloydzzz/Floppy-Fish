@@ -227,7 +227,8 @@ DB.cancelReq  = async to => { await DB.db.doc('reqs/' + to + '/from/' + DB.uid).
 DB.unfriend   = async fid => { await DB.db.doc('friends/' + DB.uid + '/with/' + fid).delete().catch(() => {}); await DB.db.doc('friends/' + fid + '/with/' + DB.uid).delete().catch(() => {}); };
 DB.subDMLast = (fid, cb) => DB.sub(DB.db.collection('dms/' + DB.pair(fid) + '/msgs').orderBy('t', 'desc').limit(1), cb);
 DB.subDM     = (fid, cb) => DB.sub(DB.db.collection('dms/' + DB.pair(fid) + '/msgs').orderBy('t', 'desc').limit(60), cb);
-DB.sendDM    = (fid, text) => DB.db.collection('dms/' + DB.pair(fid) + '/msgs').add({ uid: DB.uid, text: String(text).slice(0, 300), t: Date.now() });
+DB.sendDM    = (fid, text, rto) => DB.db.collection('dms/' + DB.pair(fid) + '/msgs').add(Object.assign({ uid: DB.uid, text: String(text).slice(0, 300), t: Date.now() }, rto ? { rto: { uid: String(rto.uid), text: String(rto.text).slice(0, 80) } } : {}));
+DB.reactDM   = async (fid, id, emoji) => { const ref = DB.db.doc('dms/' + DB.pair(fid) + '/msgs/' + id), d = await ref.get(), o = d.data ? d.data() : null; if (!o) return; o.rx = Object.assign({}, o.rx, { [DB.uid]: emoji || '' }); await ref.set(o); };
 DB.beat = () => DB.online ? DB.db.doc('presence/' + DB.uid).set({ t: Date.now() }).catch(() => {}) : null;
 DB.subPresence = cb => DB.sub(DB.db.collection('presence').limit(300), cb);
 
