@@ -293,7 +293,8 @@ DB.unfriend = async fid => {
 };
 DB.subDMLast = (fid, cb) => DB.sub(DB.fs.collection('dms/' + DB.pair(fid) + '/msgs').orderBy('t', 'desc').limit(1), cb);
 DB.subDM     = (fid, cb) => DB.sub(DB.fs.collection('dms/' + DB.pair(fid) + '/msgs').orderBy('t', 'desc').limit(60), cb);
-DB.sendDM    = (fid, text) => DB.fs.collection('dms/' + DB.pair(fid) + '/msgs').add({ uid: DB.uid, text: String(text).slice(0, 300), t: Date.now() });
+DB.sendDM    = (fid, text, rto) => DB.fs.collection('dms/' + DB.pair(fid) + '/msgs').add(Object.assign({ uid: DB.uid, text: String(text).slice(0, 300), t: Date.now() }, rto ? { rto: { uid: String(rto.uid), text: String(rto.text).slice(0, 80) } } : {}));
+DB.reactDM   = (fid, id, emoji) => DB.fs.doc('dms/' + DB.pair(fid) + '/msgs/' + id).update({ ['rx.' + DB.uid]: emoji || '' });
 DB.beat = () => DB.online ? DB.fs.doc('presence/' + DB.uid).set({ t: Date.now() }).catch(() => {}) : null;
 DB.subPresence = cb => DB.sub(DB.fs.collection('presence').where('t', '>', Date.now() - 3600000), cb);
 
