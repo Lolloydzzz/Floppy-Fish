@@ -1336,7 +1336,7 @@ document.addEventListener('keydown', e => {
 });
 
 function pickFish() {
-  const L = curLoc(), luck = curRod().luck + luckBonus() + (castBait ? castBait.luck : 0), base = [60, 28, 10, 2, .35], cnt = [0, 0, 0, 0, 0];
+  const L = curLoc(), luck = curRod().luck + luckBonus() + (castBait ? castBait.luck : 0), base = [60, 28, 10, 2, .12], cnt = [0, 0, 0, 0, 0];
   if (eventNow() && Math.random() < .07) return Math.random() < .08 ? FISH.ev1 : FISH.ev0;
   const sk = L.id === 'deep' ? { ph: 'night', wx: 'clear' } : skyNow();
   L.fish.forEach(f => { cnt[f.r]++; });
