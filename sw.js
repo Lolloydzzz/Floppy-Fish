@@ -1,6 +1,6 @@
 /* sw.js - lets Floppy Fish install and open fast. Network first, so updates to your files show up right away;
    the saved copy is only used when you are offline. Firebase and Google requests are never touched. */
-const CACHE = 'floppy-fish-v7';
+const CACHE = 'floppy-fish-v8';
 const FILES = ['./', 'index.html', 'style.css', 'firebase-config.js', 'js/data.js', 'js/fx.js', 'js/db.firebase.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
