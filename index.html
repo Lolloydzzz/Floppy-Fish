@@ -149,9 +149,11 @@ document.addEventListener('DOMContentLoaded', __showBoot);
         </div>
         <div class="stack" id="s-feed">
           <div class="card compose">
-            <label for="postText" class="sr">Write a post</label>
-            <textarea id="postText" rows="2" maxlength="500" placeholder="Share a catch, a tip, or a brag..."></textarea>
-            <button class="btn primary" type="button" data-act="post">Post</button>
+            <div class="cmrow"><div id="cmAv" class="avw"></div><div class="grow">
+              <label for="postText" class="sr">Write a post</label>
+              <textarea id="postText" rows="2" maxlength="500" placeholder="Share a catch, a tip, or a brag..."></textarea>
+              <div class="cmfoot"><span class="muted" id="cmCount">0/500</span><button class="btn primary" type="button" data-act="post">Post</button></div>
+            </div></div>
           </div>
           <div class="stack" id="feedList"></div>
         </div>
