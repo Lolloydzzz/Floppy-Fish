@@ -1,7 +1,7 @@
 /* data.js - static game data and pure helpers. No network, no DOM state. */
 'use strict';
 
-const RN = ['Common', 'Uncommon', 'Rare', 'Legendary', 'Mythical'];
+const RN = ['Common', 'Uncommon', 'Rare', 'Legendary', 'Mythical', 'Albino'];
 
 const RODS = [
   { n: 'Twig Rod',       p: 0,    speed: 1,    zone: .30, luck: 0,  col: '#a9825a' },
@@ -61,6 +61,12 @@ LOCS.forEach(L => {
   });
 });
 const TOTAL = Object.keys(FISH).length;
+/* Albino twin of every regular species: pale body, pink eye, 8x value, and much rarer than a Mythical.
+   Its id is "<species>_a"; it is a normal fish record everywhere else (bag, trade, auction, display case). */
+const ALB_CHANCE = 0.001;   /* 0.1% of catches (1 in 1000) before luck */
+const ALB_X = 8;
+Object.keys(FISH).forEach(id => { const f = FISH[id]; FISH[id + '_a'] = Object.assign({}, f, { id: id + '_a', of: id, alb: true, r: 5, br: f.r, name: 'Albino ' + f.name, col: '#f7f2ec', base: f.base * ALB_X }); });
+const ALBINOS = Object.keys(FISH).filter(id => FISH[id].alb).map(id => FISH[id]);
 
 const SWATCH = ['#ff8a3d', '#ffd34d', '#5fd69a', '#4fb3ff', '#a78bfa', '#ff6fa8', '#ef4f4f', '#2dd4bf', '#94a3b8', '#f5f5f4'];
 const ACCS = [['none', 'None'], ['cap', 'Cap'], ['crown', 'Crown'], ['shades', 'Shades'], ['bow', 'Bow'], ['halo', 'Halo'], ['wizard', 'Wizard hat'], ['pirate', 'Pirate hat'], ['ninja', 'Ninja band']];
@@ -71,7 +77,7 @@ function ctxOf(S) {
   let sp = 0, maxR = -1, locDone = false, big = 0;
   Object.keys(S.book).forEach(id => {
     const f = FISH[id]; if (!f) return;
-    if (!f.ev) sp++; maxR = Math.max(maxR, f.r); big = Math.max(big, S.book[id].best || 0);
+    if (!f.ev && !f.alb) sp++; maxR = Math.max(maxR, Math.min(f.r, 4)); big = Math.max(big, S.book[id].best || 0);
   });
   LOCS.forEach(L => { if (L.fish.every(f => S.book[f.id])) locDone = true; });
   return { sp, maxR, locDone, big };
@@ -86,6 +92,8 @@ const ACHS = [
   { id: 'loc',    n: 'Local Legend',     d: 'Discover every fish in one water', t: 'Local Legend', ck: (S, c) => c.locDone },
   { id: 'rare',   n: 'Rare Find',        d: 'Catch a rare fish',               ck: (S, c) => c.maxR >= 2 },
   { id: 'leg',    n: 'Legend Hunter',    d: 'Catch a legendary fish',          t: 'Legend Hunter', ck: (S, c) => c.maxR >= 3 },
+  { id: 'alb1',   n: 'Pale Ghost',       d: 'Catch an albino fish',            t: 'Albino Hunter', ck: S => Object.keys(S.book).some(id => FISH[id] && FISH[id].alb) },
+  { id: 'alb5',   n: 'Ghost Collector',  d: 'Find 5 different albino fish',    t: 'Ghost Collector', ck: S => Object.keys(S.book).filter(id => FISH[id] && FISH[id].alb).length >= 5 },
   { id: 'myth',   n: 'Touched by Myth',  d: 'Catch a mythical fish',           t: 'Myth Touched', ck: (S, c) => c.maxR >= 4 },
   { id: 'big',    n: 'The Big One',      d: 'Land a fish over 2 metres',       t: 'Big Catch', ck: (S, c) => c.big >= 200 },
   { id: 'rich',   n: 'Pocket Change',    d: 'Earn 1,000 coins in total',       ck: S => S.st.earned >= 1000 },
@@ -347,15 +355,19 @@ function artSVG(cfg, glow, acc) {
   s += '<path d="' + A.gill + '" stroke="' + dd + '" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".8"/>';
   s += '<path d="' + A.pect + '" fill="' + fc + '" stroke="' + dd + '" stroke-width=".9" stroke-linejoin="round"/>';
   if (cfg.x && EXTRA[cfg.x]) s += EXTRA[cfg.x](A, col, dd);
-  s += '<circle cx="' + eye[0] + '" cy="' + eye[1] + '" r="' + (eye[2] + 1) + '" fill="' + (cfg.ec || '#fff') + '" stroke="' + dd + '" stroke-width=".8"/><circle cx="' + (eye[0] + eye[2] * .3) + '" cy="' + (eye[1] + eye[2] * .1) + '" r="' + (eye[2] * .55) + '" fill="#10202b"/><circle cx="' + (eye[0] + eye[2] * .55) + '" cy="' + (eye[1] - eye[2] * .25) + '" r="' + (eye[2] * .2) + '" fill="#fff"/>';
+  s += '<circle cx="' + eye[0] + '" cy="' + eye[1] + '" r="' + (eye[2] + 1) + '" fill="' + (cfg.ec || '#fff') + '" stroke="' + dd + '" stroke-width=".8"/><circle cx="' + (eye[0] + eye[2] * .3) + '" cy="' + (eye[1] + eye[2] * .1) + '" r="' + (eye[2] * .55) + '" fill="' + (cfg.pc || '#10202b') + '"/><circle cx="' + (eye[0] + eye[2] * .55) + '" cy="' + (eye[1] - eye[2] * .25) + '" r="' + (eye[2] * .2) + '" fill="#fff"/>';
   s += '<path d="' + A.mouth + '" stroke="' + dd + '" stroke-width="1.5" fill="none" stroke-linecap="round"/>';
   return _wrap(s, glow, acc);
 }
 /* a plain angler picture in any colour (used for default avatars and the logo) */
 function fishSVG(col, glow, acc) { return artSVG({ a: 'std', c: col, p: 'scales', c2: shade(col, -.4) }, glow, acc); }
 /* a species picture with the right aura */
-function speciesSVG(f, glow, acc) { return artSVG(Object.assign({ a: 'std', c: f.col }, SP[f.id] || {}), glow, acc); }
-function fishPic(f) { return speciesSVG(f, f.r === 4 ? '#ff7ad9' : f.r === 3 ? '#ffc54d' : null); }
+function speciesSVG(f, glow, acc) {
+  const cfg = Object.assign({ a: 'std', c: f.col }, SP[f.of || f.id] || {});
+  if (f.alb) { cfg.c = '#f7f2ec'; cfg.c2 = '#e9d9e2'; cfg.bl = '#ffffff'; cfg.fc = '#f3d3df'; cfg.ec = '#fff0f4'; cfg.pc = '#e0405a'; }
+  return artSVG(cfg, glow, acc);
+}
+function fishPic(f) { return speciesSVG(f, f.alb ? '#ffd9ec' : f.r === 4 ? '#ff7ad9' : f.r === 3 ? '#ffc54d' : null); }
 
 /* av = {k:'fish', col, acc}  or  {k:'catch', fid, acc} */
 function avatarSVG(av) {
@@ -530,6 +542,7 @@ function eventNow(d) { d = d || new Date(); const w = d.getDay(); return w === 6
 /* ---------- fish log text ---------- */
 const FLAVOR = ['A common sight that every angler knows.', 'Not hard to find, but always a nice surprise.', 'A prize catch. Anglers tell stories about these.', 'A legend of these waters. Few people ever see one.', 'A myth. Some say it only exists in stories.'];
 function descOf(f) {
+  if (f.alb) { const o = FISH[f.of]; return 'A ghostly pale twin of the ' + o.name + '. Only about one catch in a thousand is an albino, and they sell for ' + ALB_X + 'x more. ' + descOf(o); }
   const L = LOCS.filter(l => l.id === f.loc)[0];
   let t = FLAVOR[f.r] + ' ' + (L ? 'Lives in ' + L.n + '.' : 'Only shows up during the weekend festival.') + ' Grows from ' + fmtSize(f.min) + ' to ' + fmtSize(f.max) + '.';
   if (WHEN[f.id]) t += ' Bites best ' + WHEN_TXT[WHEN[f.id]] + '.';
@@ -573,3 +586,98 @@ const COS = {
   ]
 };
 const COSN = {}; Object.keys(COS).forEach(k => COS[k].forEach(c => { COSN[c.id] = c; }));
+
+/* Feature switch: stickers, gacha and diamond top-up are built but turned off. Set to true to bring them back. */
+const FEATURES = { stickers: false };
+
+/* ================= Stickers (gacha) ================= */
+const STKR = ['Common', 'Uncommon', 'Rare', 'Epic', 'Mythic'];
+/* [id, name, rarity, template, colour 1, colour 2, face, accessory] */
+const STK = [
+  ['s01', 'Happy Minnow', 0, 'fish', '#ffa63d', '#ffe0a8', 'happy', ''], ['s02', 'Sleepy Carp', 0, 'fish', '#9fb3c8', '#e3edf6', 'sleepy', ''],
+  ['s03', 'Blue Bubble', 0, 'bubble', '#8fd3ff', '#e6f6ff', 'happy', ''], ['s04', 'Tiny Crab', 0, 'crab', '#ff6b5e', '#ffb3a8', 'happy', ''],
+  ['s05', 'Pink Puffer', 0, 'puffer', '#ff9ec7', '#ffe0ef', 'happy', ''], ['s06', 'Sunny Star', 0, 'star', '#ffd24a', '#fff2b0', 'happy', ''],
+  ['s07', 'Little Shell', 0, 'shell', '#ffb7c5', '#fff0f3', 'happy', ''], ['s08', 'Green Jelly', 0, 'jelly', '#7fe0a8', '#d4f8e4', 'happy', ''],
+  ['s09', 'Old Boot', 0, 'boot', '#8a6a4a', '#b89470', '', ''], ['s10', 'Wiggly Worm', 0, 'worm', '#ff8fa3', '#ffc9d2', 'happy', ''],
+  ['s11', 'Red Heart', 0, 'heart', '#ff5d73', '#ff9aa8', 'happy', ''], ['s12', 'Little Bucket', 0, 'bucket', '#5aa0e6', '#a9d0f5', 'happy', ''],
+  ['s13', 'Winking Bass', 1, 'fish', '#5ec28a', '#c5f0d8', 'wink', ''], ['s14', 'Bowtie Minnow', 1, 'fish', '#6ea8ff', '#cfe1ff', 'happy', 'bow'],
+  ['s15', 'Cool Puffer', 1, 'puffer', '#b48cff', '#e6d8ff', 'cool', ''], ['s16', 'Party Crab', 1, 'crab', '#ff8a3d', '#ffd0a8', 'happy', 'party'],
+  ['s17', 'Dreamy Jelly', 1, 'jelly', '#c9a6ff', '#efe2ff', 'sleepy', ''], ['s18', 'Lucky Anchor', 1, 'anchor', '#4a6fb0', '#9fb9e0', 'happy', ''],
+  ['s19', 'Life Ring', 1, 'ring', '#ff5d73', '#ffffff', 'happy', ''], ['s20', 'Chubby Whale', 1, 'whale', '#6a9ad8', '#d7e6fa', 'happy', ''],
+  ['s21', 'Sunny Day', 1, 'sun', '#ffc933', '#fff0a8', 'cool', ''], ['s22', 'Octo Buddy', 1, 'octo', '#e87fd0', '#f9c9ee', 'happy', ''],
+  ['s23', 'Captain Koi', 2, 'fish', '#ff6a3d', '#ffffff', 'happy', 'hat'], ['s24', 'Love Whale', 2, 'whale', '#ff9ec7', '#ffe3ef', 'love', ''],
+  ['s25', 'Treasure Chest', 2, 'chest', '#c98a4b', '#ffd45a', 'happy', ''], ['s26', 'Lighthouse', 2, 'light', '#e8504a', '#ffffff', 'happy', ''],
+  ['s27', 'Star Octopus', 2, 'octo', '#7a6cf0', '#c9c3ff', 'star', ''], ['s28', 'Angel Puffer', 2, 'puffer', '#ffe08a', '#fff7d6', 'happy', 'halo'],
+  ['s29', 'Golden Rod', 2, 'rod', '#ffc933', '#fff0a8', '', ''], ['s30', 'Sparkle Shell', 2, 'shell', '#7fd6ff', '#e0f6ff', 'happy', ''],
+  ['s31', 'King Carp', 3, 'fish', '#ffb23d', '#fff0c8', 'cool', 'crown'], ['s32', 'Rainbow Jelly', 3, 'jelly', '#ff7ad9', '#a6f0ff', 'star', 'halo'],
+  ['s33', 'Pirate Crab', 3, 'crab', '#c93a3a', '#ff9a8a', 'wink', 'hat'], ['s34', 'Big Trophy', 3, 'trophy', '#ffc933', '#fff0a8', 'happy', ''],
+  ['s35', 'Moon Whale', 3, 'whale', '#5a4ad8', '#c3baff', 'sleepy', 'halo'], ['s36', 'Flame Puffer', 3, 'puffer', '#ff5a2a', '#ffc08a', 'cool', 'horns'],
+  ['s37', 'Dragon Koi', 4, 'fish', '#34d2c0', '#e0fff9', 'star', 'horns'], ['s38', 'Celestial Whale', 4, 'whale', '#7a5cff', '#e0d6ff', 'star', 'crown'],
+  ['s39', 'Phoenix Jelly', 4, 'jelly', '#ff7a2a', '#ffe08a', 'love', 'crown'], ['s40', 'Abyss King', 4, 'fish', '#2a3a8a', '#8fb0ff', 'cool', 'crown']
+];
+const STKM = {}; STK.forEach(s => { STKM[s[0]] = s; });
+const GACHA = {
+  coin: { one: 500, ten: 4500, odds: [68, 24, 6.5, 1.3, 0.2], label: 'Coin pull' },
+  dia:  { one: 30, ten: 270, odds: [50, 28, 14, 6.5, 1.5], label: 'Diamond pull', pity: 50 }
+};
+/* diamond packs: the price in PHP must match functions/lib.js */
+const DPKG = [
+  { id: 'd50', php: 49, dia: 50, tag: '' }, { id: 'd110', php: 99, dia: 110, tag: '' }, { id: 'd230', php: 199, dia: 230, tag: 'Popular' },
+  { id: 'd600', php: 499, dia: 600, tag: 'Best value' }, { id: 'd1250', php: 999, dia: 1250, tag: '' }
+];
+
+function stkSVG(id, size) {
+  const d = STKM[id]; if (!d) return '';
+  const c1 = d[4], c2 = d[5], face = d[6], acc = d[7], r = d[2];
+  const eye = (x, y, s) => {
+    s = s || 4;
+    if (face === 'sleepy') return '<path d="M' + (x - s) + ' ' + y + ' q' + s + ' ' + s + ' ' + 2 * s + ' 0" fill="none" stroke="#1b2430" stroke-width="2" stroke-linecap="round"/>';
+    if (face === 'star') { let pts = []; for (let k = 0; k < 10; k++) { const rr = k % 2 ? s * .5 : s * 1.25, t = -Math.PI / 2 + k * Math.PI / 5; pts.push((x + Math.cos(t) * rr).toFixed(1) + ',' + (y + Math.sin(t) * rr).toFixed(1)); } return '<polygon points="' + pts.join(' ') + '" fill="#ffd24a" stroke="#1b2430" stroke-width="1"/>'; }
+    if (face === 'love') { const f = n => n.toFixed(1); return '<path d="M' + f(x) + ' ' + f(y + s * .9) + ' C' + f(x - s * 1.9) + ' ' + f(y - s * .1) + ' ' + f(x - s * 1.1) + ' ' + f(y - s * 1.5) + ' ' + f(x) + ' ' + f(y - s * .4) + ' C' + f(x + s * 1.1) + ' ' + f(y - s * 1.5) + ' ' + f(x + s * 1.9) + ' ' + f(y - s * .1) + ' ' + f(x) + ' ' + f(y + s * .9) + 'z" fill="#ff3d63"/>'; }
+    return '<circle cx="' + x + '" cy="' + y + '" r="' + s + '" fill="#1b2430"/><circle cx="' + (x + s * .35) + '" cy="' + (y - s * .35) + '" r="' + (s * .38) + '" fill="#fff"/>';
+  };
+  const eyes = (x1, x2, y, s) => face === 'cool' ? '<rect x="' + (x1 - 6) + '" y="' + (y - 4) + '" width="' + (x2 - x1 + 12) + '" height="9" rx="3" fill="#1b2430"/><path d="M' + (x1 + 1) + ' ' + (y - 1) + ' l4 0 M' + (x2 + 1) + ' ' + (y - 1) + ' l4 0" stroke="#7fb6ff" stroke-width="1.6"/>' :
+    face === 'wink' ? eye(x1, y, s) + '<path d="M' + (x2 - 4) + ' ' + y + ' q4 -5 8 0" fill="none" stroke="#1b2430" stroke-width="2" stroke-linecap="round"/>' : eye(x1, y, s) + eye(x2, y, s);
+  const mouth = (x, y) => face === 'sleepy' ? '<ellipse cx="' + x + '" cy="' + y + '" rx="2" ry="2.4" fill="#1b2430"/>' : '<path d="M' + (x - 5) + ' ' + y + ' q5 6 10 0" fill="none" stroke="#1b2430" stroke-width="2" stroke-linecap="round"/>';
+  const blush = (x1, x2, y) => face === 'cool' ? '' : '<ellipse cx="' + x1 + '" cy="' + y + '" rx="3.4" ry="2.2" fill="#ff7a9a" opacity=".55"/><ellipse cx="' + x2 + '" cy="' + y + '" rx="3.4" ry="2.2" fill="#ff7a9a" opacity=".55"/>';
+  const hat = (x, y) => acc === 'crown' ? '<path d="M' + (x - 11) + ' ' + y + ' l2 -14 7 7 2 -11 2 11 7 -7 2 14z" fill="#ffc933" stroke="#c98a00" stroke-width="1.4" stroke-linejoin="round"/><circle cx="' + x + '" cy="' + (y - 3) + '" r="1.8" fill="#ff5d73"/>' :
+    acc === 'hat' ? '<path d="M' + (x - 12) + ' ' + y + ' q12 -22 24 0z" fill="#26324a"/><rect x="' + (x - 14) + '" y="' + (y - 1) + '" width="28" height="4" rx="2" fill="#26324a"/><circle cx="' + x + '" cy="' + (y - 8) + '" r="2" fill="#ffc933"/>' :
+    acc === 'party' ? '<path d="M' + (x - 8) + ' ' + y + ' L' + x + ' ' + (y - 20) + ' L' + (x + 8) + ' ' + y + 'z" fill="#ff5d9e"/><circle cx="' + x + '" cy="' + (y - 21) + '" r="3" fill="#ffd24a"/><path d="M' + (x - 6) + ' ' + (y - 6) + ' h12" stroke="#fff" stroke-width="2"/>' :
+    acc === 'halo' ? '<ellipse cx="' + x + '" cy="' + (y - 5) + '" rx="12" ry="4" fill="none" stroke="#ffd24a" stroke-width="3"/>' :
+    acc === 'horns' ? '<path d="M' + (x - 10) + ' ' + y + ' q-2 -12 4 -16 q0 10 4 14z M' + (x + 10) + ' ' + y + ' q2 -12 -4 -16 q0 10 -4 14z" fill="#ffeab0" stroke="#c98a00" stroke-width="1.2"/>' :
+    acc === 'bow' ? '<path d="M' + x + ' ' + y + ' l-10 -7 v14z M' + x + ' ' + y + ' l10 -7 v14z" fill="#ff5d9e"/><circle cx="' + x + '" cy="' + y + '" r="3" fill="#ff8fc0"/>' : '';
+  let a = '';
+  switch (d[3]) {
+    case 'fish': a = '<path d="M70 52 L92 34 Q86 52 92 70z" fill="' + c1 + '"/><ellipse cx="46" cy="53" rx="30" ry="23" fill="' + c1 + '"/><path d="M18 58 Q46 82 74 58 Q46 68 18 58z" fill="' + c2 + '"/><path d="M36 33 Q48 18 62 33z" fill="' + c2 + '"/><path d="M52 54 q8 8 16 0" fill="none" stroke="' + c2 + '" stroke-width="2.5" stroke-linecap="round"/>' + eyes(30, 30, 46, 4.5).replace(/(.*)/s, d[6] === 'cool' ? eyes(26, 40, 46, 4) : eyes(32, 32, 46, 4.5)) + mouth(22, 58) + blush(26, 26, 54) + hat(40, 32); break;
+    case 'puffer': { let sp = ''; for (let i = 0; i < 12; i++) { const t = i / 12 * 6.283, x = 50 + Math.cos(t) * 31, y = 54 + Math.sin(t) * 31; sp += '<path d="M' + (50 + Math.cos(t - .12) * 26).toFixed(1) + ' ' + (54 + Math.sin(t - .12) * 26).toFixed(1) + ' L' + x.toFixed(1) + ' ' + y.toFixed(1) + ' L' + (50 + Math.cos(t + .12) * 26).toFixed(1) + ' ' + (54 + Math.sin(t + .12) * 26).toFixed(1) + 'z" fill="' + c1 + '"/>'; }
+      a = sp + '<circle cx="50" cy="54" r="27" fill="' + c1 + '"/><ellipse cx="50" cy="66" rx="17" ry="11" fill="' + c2 + '"/>' + eyes(40, 60, 48, 4.5) + mouth(50, 62) + blush(34, 66, 57) + hat(50, 28); break; }
+    case 'bubble': a = '<circle cx="50" cy="54" r="32" fill="' + c1 + '" opacity=".9"/><circle cx="50" cy="54" r="32" fill="none" stroke="' + c2 + '" stroke-width="3"/><path d="M30 40 q4 -10 14 -12" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>' + eyes(41, 59, 54, 4) + mouth(50, 64) + blush(34, 66, 60) + hat(50, 24); break;
+    case 'crab': a = '<path d="M20 56 q-14 -6 -8 -22 q10 2 14 14z M80 56 q14 -6 8 -22 q-10 2 -14 14z" fill="' + c1 + '"/><path d="M26 66 l-10 8 M32 72 l-8 10 M74 66 l10 8 M68 72 l8 10" stroke="' + c1 + '" stroke-width="4" stroke-linecap="round"/><ellipse cx="50" cy="60" rx="30" ry="22" fill="' + c1 + '"/><ellipse cx="50" cy="68" rx="18" ry="9" fill="' + c2 + '"/><path d="M40 40 v-8 M60 40 v-8" stroke="' + c1 + '" stroke-width="4"/>' + eyes(40, 60, 54, 4.5) + mouth(50, 66) + blush(32, 68, 62) + hat(50, 36); break;
+    case 'star': a = '<path d="M50 14 L60 40 L88 42 L66 60 L74 88 L50 72 L26 88 L34 60 L12 42 L40 40z" fill="' + c1 + '" stroke="' + c1 + '" stroke-width="6" stroke-linejoin="round"/><circle cx="50" cy="54" r="14" fill="' + c2 + '"/>' + eyes(43, 57, 52, 3.4) + mouth(50, 60) + hat(50, 22); break;
+    case 'shell': a = '<path d="M50 20 C20 20 10 52 14 72 Q50 88 86 72 C90 52 80 20 50 20z" fill="' + c1 + '"/><path d="M50 22 L50 80 M34 26 L30 78 M66 26 L70 78 M22 38 L22 74 M78 38 L78 74" stroke="' + c2 + '" stroke-width="3" fill="none"/><path d="M40 84 h20 l-3 8 h-14z" fill="' + c2 + '"/>' + eyes(40, 60, 58, 3.6) + mouth(50, 67) + hat(50, 24); break;
+    case 'jelly': a = '<path d="M20 52 C20 20 80 20 80 52z" fill="' + c1 + '"/><path d="M26 52 q4 24 0 34 M40 52 q-4 22 2 36 M54 52 q4 22 -2 36 M68 52 q-4 24 4 34" stroke="' + c1 + '" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M30 34 q6 -10 16 -10" stroke="' + c2 + '" stroke-width="4" fill="none" stroke-linecap="round"/>' + eyes(40, 60, 42, 4) + mouth(50, 50) + blush(33, 67, 48) + hat(50, 26); break;
+    case 'whale': a = '<path d="M76 56 q12 -4 16 -18 q2 16 -4 28 q-8 4 -14 -2z" fill="' + c1 + '"/><path d="M12 58 C12 30 40 24 62 30 C84 36 86 66 66 76 C40 86 12 80 12 58z" fill="' + c1 + '"/><path d="M16 64 C36 82 64 80 76 66 C60 72 34 74 16 64z" fill="' + c2 + '"/><path d="M40 28 q-6 -10 2 -16 M48 28 q4 -10 -2 -16" stroke="' + c2 + '" stroke-width="3" fill="none" stroke-linecap="round"/>' + eyes(30, 30, 52, 4.2).replace(/.*/s, d[6] === 'cool' ? eyes(24, 38, 52, 4) : eyes(30, 30, 52, 4.2)) + mouth(24, 64) + blush(26, 26, 60) + hat(44, 28); break;
+    case 'octo': a = '<path d="M18 74 q-4 12 6 14 q8 0 6 -10 M34 78 q0 12 8 12 q8 -2 4 -12 M54 78 q0 12 8 12 q8 -2 4 -12 M70 76 q-2 12 8 12 q8 -4 4 -14" stroke="' + c1 + '" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M16 60 C14 20 86 20 84 60 C84 76 16 76 16 60z" fill="' + c1 + '"/><circle cx="34" cy="38" r="5" fill="' + c2 + '" opacity=".7"/>' + eyes(38, 62, 54, 4.5) + mouth(50, 66) + blush(30, 70, 62) + hat(50, 26); break;
+    case 'heart': a = '<path d="M50 88 C10 62 8 28 30 24 C42 22 50 32 50 38 C50 32 58 22 70 24 C92 28 90 62 50 88z" fill="' + c1 + '"/><path d="M26 34 q4 -8 12 -6" stroke="' + c2 + '" stroke-width="4" fill="none" stroke-linecap="round"/>' + eyes(40, 60, 50, 4) + mouth(50, 60) + blush(33, 67, 57); break;
+    case 'bucket': a = '<path d="M26 40 q24 -30 48 0" fill="none" stroke="#8a97a8" stroke-width="4"/><path d="M20 40 h60 l-8 46 h-44z" fill="' + c1 + '"/><rect x="18" y="36" width="64" height="9" rx="4" fill="' + c2 + '"/><ellipse cx="50" cy="38" rx="26" ry="5" fill="#2a4a7a"/><path d="M40 38 q4 -14 12 -8 q6 -4 10 8z" fill="#ffa63d"/>' + eyes(40, 60, 62, 3.6) + mouth(50, 72) + blush(34, 66, 69); break;
+    case 'boot': a = '<path d="M30 16 h28 v34 q0 8 10 12 q16 6 16 18 v6 h-60z" fill="' + c1 + '"/><rect x="28" y="12" width="32" height="12" rx="4" fill="' + c2 + '"/><path d="M24 80 h64" stroke="#5a4028" stroke-width="5"/><circle cx="44" cy="40" r="3" fill="#1b2430"/><path d="M40 50 q4 4 8 0" fill="none" stroke="#1b2430" stroke-width="2"/>'; break;
+    case 'worm': a = '<path d="M20 74 q10 -26 24 -8 q14 18 24 -14 q4 -14 14 -10" stroke="' + c1 + '" stroke-width="16" fill="none" stroke-linecap="round"/><path d="M20 74 q10 -26 24 -8 q14 18 24 -14 q4 -14 14 -10" stroke="' + c2 + '" stroke-width="3" fill="none" stroke-dasharray="3 7" stroke-linecap="round"/>' + eyes(76, 76, 36, 2.6).replace(/.*/s, eye(74, 38, 3) + eye(84, 38, 3)) + '<path d="M74 46 q5 4 10 0" fill="none" stroke="#1b2430" stroke-width="2"/>'; break;
+    case 'anchor': a = '<circle cx="50" cy="24" r="9" fill="none" stroke="' + c1 + '" stroke-width="6"/><path d="M50 32 v50 M34 44 h32" stroke="' + c1 + '" stroke-width="7" stroke-linecap="round"/><path d="M18 62 q4 28 32 24 q28 4 32 -24" stroke="' + c1 + '" stroke-width="7" fill="none" stroke-linecap="round"/>' + eyes(43, 57, 58, 3) + mouth(50, 66); break;
+    case 'ring': a = '<circle cx="50" cy="54" r="32" fill="' + c1 + '"/><circle cx="50" cy="54" r="14" fill="#ffffff" opacity=".001"/><path d="M50 22 a32 32 0 0 1 22 9 l-9 9 a19 19 0 0 0 -13 -5z M82 54 a32 32 0 0 1 -9 22 l-9 -9 a19 19 0 0 0 5 -13z M50 86 a32 32 0 0 1 -22 -9 l9 -9 a19 19 0 0 0 13 5z M18 54 a32 32 0 0 1 9 -22 l9 9 a19 19 0 0 0 -5 13z" fill="' + c2 + '"/>'; break;
+    case 'sun': { let rays = ''; for (let i = 0; i < 10; i++) { const t = i / 10 * 6.283; rays += '<path d="M' + (50 + Math.cos(t - .14) * 28).toFixed(1) + ' ' + (54 + Math.sin(t - .14) * 28).toFixed(1) + ' L' + (50 + Math.cos(t) * 40).toFixed(1) + ' ' + (54 + Math.sin(t) * 40).toFixed(1) + ' L' + (50 + Math.cos(t + .14) * 28).toFixed(1) + ' ' + (54 + Math.sin(t + .14) * 28).toFixed(1) + 'z" fill="' + c1 + '"/>'; }
+      a = rays + '<circle cx="50" cy="54" r="26" fill="' + c1 + '"/><circle cx="50" cy="54" r="20" fill="' + c2 + '" opacity=".6"/>' + eyes(41, 59, 50, 4) + mouth(50, 62) + blush(34, 66, 58); break; }
+    case 'chest': a = '<rect x="14" y="44" width="72" height="40" rx="6" fill="' + c1 + '"/><path d="M14 48 C14 16 86 16 86 48z" fill="' + c1 + '"/><rect x="14" y="44" width="72" height="8" fill="' + c2 + '"/><rect x="43" y="46" width="14" height="16" rx="3" fill="' + c2 + '"/><circle cx="50" cy="54" r="2.4" fill="#8a5a1a"/><path d="M26 30 v54 M74 30 v54" stroke="' + c2 + '" stroke-width="4"/><path d="M62 30 l3 -8 3 8 8 3 -8 3 -3 8 -3 -8 -8 -3z" fill="#fff" opacity=".9"/>'; break;
+    case 'light': a = '<path d="M36 86 L42 30 h16 l6 56z" fill="' + c1 + '"/><path d="M39 56 h22 l1 14 h-24z" fill="' + c2 + '"/><rect x="38" y="20" width="24" height="12" rx="3" fill="#26324a"/><rect x="42" y="23" width="16" height="6" fill="#ffe27a"/><path d="M36 20 L50 8 L64 20z" fill="#26324a"/><path d="M28 88 h44" stroke="#5a6a80" stroke-width="5" stroke-linecap="round"/>' + eyes(45, 55, 44, 2.6) + '<path d="M46 50 q4 3 8 0" fill="none" stroke="#1b2430" stroke-width="1.6"/>'; break;
+    case 'trophy': a = '<path d="M30 20 h40 v22 q0 20 -20 24 q-20 -4 -20 -24z" fill="' + c1 + '"/><path d="M30 26 q-16 0 -14 14 q2 10 16 12 M70 26 q16 0 14 14 q-2 10 -16 12" stroke="' + c1 + '" stroke-width="5" fill="none"/><rect x="45" y="64" width="10" height="12" fill="' + c1 + '"/><rect x="32" y="76" width="36" height="10" rx="3" fill="#c98a00"/><path d="M38 26 q0 14 6 20" stroke="' + c2 + '" stroke-width="4" fill="none" stroke-linecap="round"/>' + eyes(42, 58, 40, 3.4) + mouth(50, 50); break;
+    case 'rod': a = '<path d="M16 86 L72 18" stroke="' + c1 + '" stroke-width="8" stroke-linecap="round"/><path d="M72 18 Q94 22 88 54" stroke="' + c2 + '" stroke-width="3" fill="none"/><circle cx="88" cy="60" r="7" fill="#ff5d73" stroke="#fff" stroke-width="2"/><circle cx="30" cy="70" r="9" fill="' + c2 + '" stroke="' + c1 + '" stroke-width="3"/>'; break;
+  }
+  let fx = '';
+  if (r >= 2) fx += '<g fill="#fff" stroke="#ffc933" stroke-width="1"><path d="M12 22 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2z"/><path d="M86 70 l1.6 4.6 4.6 1.6 -4.6 1.6 -1.6 4.6 -1.6 -4.6 -4.6 -1.6 4.6 -1.6z"/></g>';
+  if (r >= 3) fx += '<path d="M84 16 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2z" fill="#fff" stroke="#b36bff" stroke-width="1"/>';
+  const outline = a.replace(/fill="#[0-9a-fA-F]{3,6}"/g, 'fill="#fff"').replace(/stroke="#[0-9a-fA-F]{3,6}"/g, 'stroke="#fff"').replace(/stroke-width="(\d+(\.\d+)?)"/g, (m, w) => 'stroke-width="' + (+w + 9) + '"').replace(/fill="none"/g, 'fill="none"');
+  const ring = r === 4 ? '<defs><linearGradient id="hg' + id + '" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#ff7ad9"/><stop offset=".35" stop-color="#ffd24a"/><stop offset=".7" stop-color="#5affc8"/><stop offset="1" stop-color="#7a8cff"/></linearGradient></defs>' : '';
+  const bord = r === 4 ? 'url(#hg' + id + ')' : '#ffffff';
+  return '<svg class="stksvg" viewBox="0 0 100 100"' + (size ? ' width="' + size + '" height="' + size + '"' : '') + ' role="img" aria-label="' + d[1] + ' sticker">' + ring +
+    '<g opacity=".25" transform="translate(1.5 2.5)">' + outline.replace(/#fff/g, '#000') + '</g>' +
+    '<g stroke-linejoin="round" stroke-linecap="round">' + outline.replace(/#fff/g, bord) + '</g>' + a + fx + '</svg>';
+}
