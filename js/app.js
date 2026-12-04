@@ -15,7 +15,7 @@ setTimeout(() => { const m = $('#bootmsg'); if (m && !$('#boot').hidden && /Conn
 let S = null;               // this player's save (private)
 let ONLINE = false;         // true when the shared database is usable
 let tab = 'fish', socialTab = 'feed', psort = 'species';
-const NET = { players: {}, posts: [], comments: [], reacts: [], chat: [], auctions: [], visits: [], chatInit: false, seenChat: 0, friends: {}, sent: {}, reqs: [], presence: {}, dmLast: {}, dm: [], trades: [], admins: {}, bans: [], announcements: [], myBan: null };
+const NET = { players: {}, posts: [], comments: [], reacts: [], chat: [], auctions: [], visits: [], chatInit: false, seenChat: 0, friends: {}, sent: {}, reqs: [], presence: {}, dmLast: {}, dm: [], trades: [], admins: {}, bans: [], announcements: [], myBan: null, dia: 0 };
 const isAdmin = () => !!(DB.uid && NET.admins[DB.uid]);
 const muted = () => { if (NET.myBan) { toast('An admin has muted your account, so you cannot do that.'); return true; } return false; };
 
@@ -43,9 +43,9 @@ const whoBtn = uid => '<button type="button" class="link" data-act="profile" dat
 function newSave(name, av) {
   return {
     v: 2, coins: 0, rod: 0, boat: 0, loc: 'pond', bait: {}, baitEq: 'none', bag: [], book: {},
-    st: { caught: 0, earned: 0, baitUsed: 0, won: 0, sold: 0, posts: 0, chats: 0, sailed: { pond: 1 }, night: 0, rain: 0, event: 0, tour: 0, trades: 0, gifts: 0, shared: 0, quests: 0 },
+    st: { caught: 0, earned: 0, baitUsed: 0, won: 0, sold: 0, posts: 0, chats: 0, sailed: { pond: 1 }, night: 0, rain: 0, event: 0, tour: 0, trades: 0, gifts: 0, shared: 0, quests: 0, stkPulls: 0 },
     q: null, streak: { last: '', n: 0, best: 0, claimed: '' }, cos: { own: { b0: 1, f0: 1, t0: 1 }, boat: 'b0', fx: 'f0', trail: 't0' }, tut: 0, crew: '', tourClaim: {}, crewClaim: '',
-    ach: {}, seenMail: [], seenEv: [], dmSeen: {}, vc: {}, notifs: [], ench: {}, pres: 0, aq: { bg: 'pond', decor: [], ownBg: ['pond', 'reef'], ownDecor: [] }, set: { sound: true, vol: 70, haptic: true, toast: true },
+    ach: {}, stk: {}, stkPity: 0, seenMail: [], seenEv: [], dmSeen: {}, vc: {}, notifs: [], ench: {}, pres: 0, aq: { bg: 'pond', decor: [], ownBg: ['pond', 'reef'], ownDecor: [] }, set: { sound: true, vol: 70, haptic: true, toast: true },
     pub: { name, bio: '', av, show: [], dispAch: [], joined: Date.now() }
   };
 }
@@ -59,7 +59,7 @@ function migrate(s) {
 function myPublic() {
   const c = ctxOf(S);
   return { name: S.pub.name, bio: S.pub.bio, av: S.pub.av, show: S.pub.show, dispAch: S.pub.dispAch, ach: Object.keys(S.ach), joined: S.pub.joined, title: S.pub.title && ACH[S.pub.title] && S.ach[S.pub.title] ? ACH[S.pub.title].t || '' : '',
-    stats: { caught: S.st.caught, species: c.sp, earned: S.st.earned, boat: S.boat, rod: S.rod, stars: S.pres || 0 },
+    stats: { caught: S.st.caught, species: c.sp, earned: S.st.earned, boat: S.boat, rod: S.rod, stars: S.pres || 0, stk: Object.keys(S.stk || {}).length },
     aq: { bg: S.aq.bg, decor: S.aq.decor.slice() } };
 }
 let pubTimer = 0;
@@ -93,7 +93,7 @@ async function boot() {
   $('#bootfish').innerHTML = fishSVG('#ff8a3d');
   try {
     if (typeof DB === 'undefined') throw new Error('The database file did not load. Check the script lines at the bottom of index.html.');
-    if (!DB.subTrades || !DB.subCrews || !DB.subMarket || !DB.reactDM) STALE.push('js/db.' + (DB.acct && DB.acct.mode === 'claude' ? 'claude' : 'firebase') + '.js');
+    if (!DB.subTrades || !DB.subCrews || !DB.subMarket || !DB.reactDM || !DB.subWallet) STALE.push('js/db.' + (DB.acct && DB.acct.mode === 'claude' ? 'claude' : 'firebase') + '.js');
     if (STALE.length) { bootError('These files are older than the rest: ' + STALE.join(', ') + '. Upload the newest copy of each to GitHub (replace the old one), wait a minute, then refresh with Ctrl+Shift+R.'); return; }
     const ready = await withTimeout(DB.init().then(() => true), 12000, false);
     if (!ready) { DB.online = false; DB.why = 'The game server did not answer in time, so you are playing offline on this device.'; }
@@ -221,6 +221,7 @@ function flush() {
   if (d.has('feed') && tab === 'social' && socialTab === 'feed') renderFeed();
   if (d.has('people') && tab === 'social' && socialTab === 'people') renderPeople();
   if (d.has('friends')) { if (tab === 'market' && townView === 'trade') renderTown(); if (tab === 'social' && socialTab === 'friends') renderFriends(); if (tab === 'social' && socialTab === 'chats') renderChats(); if (PV) renderPV(); if (tab === 'me') renderMe(); }
+  if (d.has('dia') && tab === 'market' && townView === 'stickers') renderStickers();
   if ((d.has('market') || d.has('mkt')) && tab === 'market' && (townView === 'auction' || townView === 'trade' || townView === 'sell')) renderTown();
   if (d.has('crew') && tab === 'social' && socialTab === 'crew') renderCrew();
   if (d.has('me') && tab === 'me') renderMe();
@@ -244,6 +245,7 @@ function subscribe() {
   DB.subMyBan(b => { NET.myBan = b; renderBan(); dirty('me'); });
   DB.subAnnouncements(l => { NET.announcements = l; renderAnnounce(); dirty('admin'); });
   DB.subFriends(l => { NET.friends = {}; l.forEach(f => { NET.friends[f.id] = f.t || 1; }); syncDMSubs(); renderSocDot(); dirty('friends'); });
+  if (FEATURES.stickers && DB.subWallet) DB.subWallet(n => { NET.dia = n; dirty('dia'); });
   DB.subSent(l => { NET.sent = {}; l.forEach(f => { NET.sent[f.id] = 1; }); dirty('friends'); });
   DB.subReqs(l => {
     NET.reqs = l;
@@ -312,6 +314,8 @@ function applyMail(m) {
     else if (m.why === 'bought') notify('won', 'You bought a ' + FISH[m.fish.fid].name + '. It is in your bag.', { sound: 'ach' });
     else if (m.why === 'trade') { S.st.trades++; notify('trade', 'Trade complete: ' + FISH[m.fish.fid].name + ' is in your bag.', { sound: 'ach' }); }
     else notify('auction', 'Your ' + FISH[m.fish.fid].name + ' is back in your bag.');
+  } else if (m.type === 'sticker' && STKM[m.id]) {
+    S.stk[m.id] = (S.stk[m.id] || 0) + 1; notify('gift', (m.from && !NET.admins[m.from] ? nameOf(m.from) : 'An admin') + ' sent you a sticker: ' + STKM[m.id][1] + '.', { sound: 'ach' });
   } else if (m.type === 'note' && typeof m.text === 'string') {
     notify(NKIND[m.kind] ? m.kind : 'info', m.text.slice(0, 140), { data: { from: m.from || '', post: m.post || '' } });
   }
@@ -656,7 +660,7 @@ function renderChats() {
   h += rows.map(id => {
     const m = NET.dmLast[id], un = unreadDM(id);
     return '<button type="button" class="crow' + (un ? ' un' : '') + '" data-act="dm-open" data-id="' + esc(id) + '"><div class="avw">' + ava(avOf(id), '') + ondot(id) + '</div><div><b>' + esc(nameOf(id)) + '</b><span class="pv">' +
-      (m ? esc((m.uid === DB.uid ? 'You: ' : '') + m.text) + ' · ' + timeAgo(m.t) : 'Say hi to your friend') + '</span></div>' + (un ? '<i class="ub"></i>' : '<span></span>') + '</button>';
+      (m ? esc((m.uid === DB.uid ? 'You: ' : '') + (m.stk ? 'sent a sticker' : m.text)) + ' · ' + timeAgo(m.t) : 'Say hi to your friend') + '</span></div>' + (un ? '<i class="ub"></i>' : '<span></span>') + '</button>';
   }).join('');
   box.innerHTML = h || '<div class="card muted">' + (Object.keys(NET.friends).length ? (chFilter === 'unread' ? 'No unread chats.' : 'No chats match.') : 'No chats yet. Open People, add a friend, then message them here.') + '</div>';
   renderSocDot();
@@ -707,7 +711,7 @@ function tradeRow(t) {
 }
 function friendMenu(f) {
   const id = ' data-id="' + esc(f) + '"';
-  openModal(nameOf(f), '<div class="stack"><button class="btn" type="button" data-act="trade-open"' + id + '>Trade / Gift a fish</button><button class="btn" type="button" data-act="gift-open"' + id + '>Gift coins</button><button class="btn" type="button" data-act="profile"' + id + '>View profile</button><button class="btn danger" type="button" data-act="fr-remove"' + id + '>Remove from friends</button></div>');
+  openModal(nameOf(f), '<div class="stack"><button class="btn" type="button" data-act="trade-open"' + id + '>Trade / Gift a fish</button><button class="btn" type="button" data-act="gift-open"' + id + '>Gift coins</button><button class="btn" type="button" data-act="stk-giftto"' + id + '>Gift a sticker</button><button class="btn" type="button" data-act="profile"' + id + '>View profile</button><button class="btn danger" type="button" data-act="fr-remove"' + id + '>Remove from friends</button></div>');
 }
 function friendRow(id) {
   const seen = NET.presence[id], on = isOn(id), m = NET.dmLast[id];
@@ -743,6 +747,7 @@ function openDM(fid) {
   DMU = DB.subDM(fid, l => { NET.dm = l; renderDM(true); });
 }
 function renderThreadHead() {
+  const sb = $('#dmForm .stkbtn'); if (sb) sb.hidden = !FEATURES.stickers;
   if (!DMF) return;
   $('#thWho').innerHTML = '<div class="avw">' + ava(avOf(DMF), '') + ondot(DMF) + '</div><div style="min-width:0"><b>' + esc(nameOf(DMF)) + '</b><span>' + (isOn(DMF) ? 'Active now' : NET.presence[DMF] ? 'Active ' + timeAgo(NET.presence[DMF]) : 'Offline') + '</span></div>';
 }
@@ -763,7 +768,7 @@ function renderDM(stick) {
     const last = !nxt || nxt.uid !== m.uid;
     h += '<div class="mrow' + (me ? ' me' : '') + '">' + (me ? '' : last ? ava(avOf(m.uid), 'sm') : '<span class="sp"></span>') + '<div class="bwrap' + (rl.length ? ' hasrx' : '') + '">' +
       (m.rto ? '<div class="rq"><b>' + esc(m.rto.uid === DB.uid ? 'You' : nameOf(m.rto.uid)) + '</b> ' + esc(m.rto.text) + '</div>' : '') +
-      '<div class="bub" data-mid="' + esc(m.id) + '">' + esc(m.text) + '</div>' + chips + '</div></div>';
+      (m.stk && STKM[m.stk] ? '<div class="bub stk" data-mid="' + esc(m.id) + '">' + stkSVG(m.stk, 120) + '</div>' : '<div class="bub" data-mid="' + esc(m.id) + '">' + esc(m.text) + '</div>') + chips + '</div></div>';
     prev = m;
   });
   box.innerHTML = h || '<div class="muted tsep">No messages yet. Say hello.</div>';
@@ -883,6 +888,7 @@ function recordsHTML(p) {
   const rows = [['Joined', dateStr(p.joined)], ['Fish caught', (st.caught || 0).toLocaleString()], ['Species found', (st.species || 0) + ' / ' + TOTAL],
     ['Coins earned', coinsHTML(st.earned || 0)], ['Rod', esc(RODS[st.rod || 0].n)], ['Boat', esc(BOATS[st.boat || 0].n)]];
   if (st.stars) rows.push(['Prestige', '★ ' + st.stars]);
+  if (FEATURES.stickers) rows.push(['Stickers', (st.stk || 0) + ' / ' + STK.length]);
   return '<dl class="rec">' + rows.map(r => '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>').join('') + '</dl>';
 }
 function caseHTML(p, isMe) {
@@ -953,6 +959,10 @@ function collectionHTML() {
     });
     h += '</div>';
   });
+  const aseen = ALBINOS.filter(f => !f.ev && S.book[f.id]).length, aall = ALBINOS.filter(f => !f.ev);
+  h += '<div class="h"><h3 style="font-size:16px">Albino collection <span class="muted">' + aseen + ' / ' + aall.length + '</span></h3></div><div class="grid">';
+  aall.slice(0, open ? aall.length : PEEK).forEach(f => { const b = S.book[f.id]; h += '<div class="spec r5' + (b ? ' got' : ' un') + '">' + fishPic(f) + '<div class="nm">' + (b ? esc(f.name) : '???') + '</div><div class="bs">' + (b ? 'Best ' + fmtSize(b.best) + ' · x' + b.n : 'Very rare') + '</div></div>'; });
+  h += '</div>';
   return h + moreBtn('col', hidden || TOTAL - PEEK, open);
 }
 function renderMe() { $('#meView').innerHTML = profileHTML(myPublic(), true, DB.uid); }
@@ -1106,7 +1116,7 @@ function askConfirm(title, text, yes, cb, kind) {
   document.body.appendChild(d); d.querySelector('[data-cfm=no]').focus();
 }
 function openModal(title, html) { $('#modalTitle').textContent = title; $('#modalBody').innerHTML = html; $('#modal').hidden = false; $('#modal .in').scrollTop = 0; }
-function closeModal() { $('#modal .in').classList.remove('tall'); ADM = false; AQM = false; DLY = false; LGOPEN = false; if (CTU) { CTU(); CTU = null; } CT = null; RP = null; if (DMU) { DMU(); DMU = null; } DMF = null; TR = null; $('#modal').hidden = true; $('#modalBody').innerHTML = ''; CM = null; AUC = null; SH = null; AC = null; if (AV && AV.root === $('#modal')) AV = null; }
+function closeModal() { $('#modal .in').classList.remove('tall'); ADM = false; AQM = false; DLY = false; LGOPEN = false; if (CTU) { CTU(); CTU = null; } CT = null; RP = null; TR = null; $('#modal').hidden = true; $('#modalBody').innerHTML = ''; CM = null; AUC = null; SH = null; AC = null; if (AV && AV.root === $('#modal')) AV = null; }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 
 /* ---------- sailing transition ---------- */
@@ -1355,6 +1365,14 @@ document.addEventListener('keydown', e => {
 });
 
 function pickFish() {
+  const f = pickBase();
+  if (f && !f.ev && !f.alb && FISH[f.id + '_a']) {
+    const luck = curRod().luck + luckBonus() + (castBait ? castBait.luck : 0);
+    if (Math.random() < Math.min(.01, ALB_CHANCE * (1 + luck * .5))) return FISH[f.id + '_a'];
+  }
+  return f;
+}
+function pickBase() {
   const L = curLoc(), luck = curRod().luck + luckBonus() + (castBait ? castBait.luck : 0), base = [60, 28, 10, 2, .12], cnt = [0, 0, 0, 0, 0];
   if (eventNow() && Math.random() < .07) return Math.random() < .08 ? FISH.ev1 : FISH.ev0;
   const sk = L.id === 'deep' ? { ph: 'night', wx: 'clear' } : skyNow();
@@ -1389,6 +1407,7 @@ function landed() {
   if (!b) { S.book[d.id] = { n: 1, best: size, first: Date.now() }; badges.push('New species'); }
   else { b.n++; if (size > b.best) { b.best = size; badges.push('New record'); } }
   if (d.r >= 3) badges.push(RN[d.r] + '!');
+  if (d.alb) { try { FX.play('ach'); FX.buzz([60, 40, 60]); } catch (e) {} }
   S.st.caught++; castBait = null;
   { const sk = curLoc().id === 'deep' ? { ph: 'night', wx: 'clear' } : skyNow(); if (sk.ph === 'night') S.st.night++; if (sk.wx === 'rain') S.st.rain++; if (d.ev) { S.st.event++; badges.push('Festival!'); } }
   if (S.q) { if (!S.q.locs.includes(S.loc)) S.q.locs.push(S.loc); qEv('catch', 1); if (d.r >= 2) qEv('rare', 1); qEv('big', size); qEv('loc', 0); }
@@ -2085,14 +2104,16 @@ Object.assign(ACT, {
 
 /* ================= Town: four places in one tab ================= */
 let townView = '';
+const townOn = t => t.id !== 'stickers' || FEATURES.stickers;
 const TOWN = [
   { id: 'store', n: 'Fishing Store', d: 'Buy rods, boats, bait and more. Sell fish to the shop.', view: '#shopView' },
   { id: 'sell', n: 'Marketplace', d: 'Set your own price and sell fish to other players.', view: '#sellView' },
   { id: 'auction', n: 'Auction House', d: 'Bid on fish or put your own up for auction.', view: '#marketView' },
-  { id: 'trade', n: 'Trade Station', d: 'Trade or gift fish with your friends.', view: '#tradeView' }
+  { id: 'trade', n: 'Trade Station', d: 'Trade or gift fish with your friends.', view: '#tradeView' },
+  { id: 'stickers', n: 'Sticker Gacha', d: 'Pull collectible stickers with coins or diamonds. Gift them and use them in chat.', view: '#stickerView' }
 ];
 function townArt(id) {
-  const bg = { store: ['#ffb36b', '#d9602f'], sell: ['#7fd6a4', '#2f9a6a'], auction: ['#b9a2ff', '#5a49c9'], trade: ['#7ec8ff', '#3a6fd9'] }[id];
+  const bg = { store: ['#ffb36b', '#d9602f'], sell: ['#7fd6a4', '#2f9a6a'], auction: ['#b9a2ff', '#5a49c9'], trade: ['#7ec8ff', '#3a6fd9'], stickers: ['#ff9ad5', '#8a5cf0'] }[id];
   let a = '';
   if (id === 'store') a = '<rect x="20" y="62" width="280" height="7" rx="3" fill="#7a4a2a"/><rect x="20" y="100" width="280" height="7" rx="3" fill="#7a4a2a"/>' +
     '<rect x="40" y="36" width="26" height="26" rx="6" fill="#fff" opacity=".85"/><circle cx="53" cy="49" r="7" fill="#ff5d73"/><rect x="45" y="30" width="16" height="8" rx="3" fill="#7a4a2a"/>' +
@@ -2104,6 +2125,7 @@ function townArt(id) {
   else if (id === 'auction') a = '<rect x="80" y="86" width="160" height="16" rx="5" fill="#4a3a96"/><rect x="104" y="72" width="112" height="14" rx="5" fill="#6a56c8"/>' +
     '<g transform="rotate(-28 160 40)"><rect x="118" y="28" width="68" height="26" rx="7" fill="#c98a4b"/><rect x="146" y="50" width="12" height="46" rx="5" fill="#a56a35"/></g>' +
     '<g fill="#fff" opacity=".9"><path d="M40 28 l3 8 8 3 -8 3 -3 8 -3-8 -8-3 8-3z"/><path d="M270 40 l2 6 6 2 -6 2 -2 6 -2-6 -6-2 6-2z"/><circle cx="262" cy="86" r="6" fill="#ffd166"/></g>';
+  else if (id === 'stickers') a = '<g transform="translate(30 6) rotate(-10 40 50)">' + stkSVG('s37', 90) + '</g><g transform="translate(110 14) rotate(8 40 50)">' + stkSVG('s31', 90) + '</g><g transform="translate(200 4) rotate(-6 40 50)">' + stkSVG('s24', 90) + '</g>';
   else a = '<path d="M30 46 q50 -34 110 0 l-8 -9 M140 46 l-10 9" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M290 82 q-50 34 -110 0 l8 9 M180 82 l10 -9" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
     '<ellipse cx="70" cy="86" rx="30" ry="12" fill="#ffa63d"/><path d="M40 86 l-14-10 v20z" fill="#ffa63d"/><circle cx="86" cy="83" r="3" fill="#fff"/><ellipse cx="250" cy="36" rx="30" ry="12" fill="#c77dff"/><path d="M280 36 l14 -10 v20z" fill="#c77dff"/><circle cx="234" cy="33" r="3" fill="#fff"/>';
   return '<svg viewBox="0 0 320 110" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="tg' + id + '" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="' + bg[0] + '"/><stop offset="1" stop-color="' + bg[1] + '"/></linearGradient></defs><rect width="320" height="110" fill="url(#tg' + id + ')"/>' + a + '</svg>';
@@ -2113,7 +2135,7 @@ function renderTown() {
   menu.hidden = !!townView; sub.hidden = !townView;
   if (!townView) {
     const live = NET.auctions.filter(a => a.status === 'open' && a.endsAt > Date.now()).length, offers = ONLINE ? incoming().length : 0;
-    menu.innerHTML = '<div class="h"><h2>Town</h2><span class="muted">Where do you want to go?</span></div>' + TOWN.map(t =>
+    menu.innerHTML = '<div class="h"><h2>Town</h2><span class="muted">Where do you want to go?</span></div>' + TOWN.filter(townOn).map(t =>
       '<button type="button" class="town" data-act="town-go" data-id="' + t.id + '"><div class="tart">' + townArt(t.id) + '</div><div class="tinfo"><b>' + t.n + '</b><span>' + t.d + '</span></div>' +
       (t.id === 'auction' && live ? '<i class="tbadge">' + live + ' live</i>' : '') + (t.id === 'trade' && offers ? '<i class="tbadge">' + offers + ' new</i>' : '') + (t.id === 'sell' && ONLINE && NET.market.length ? '<i class="tbadge">' + NET.market.length + ' for sale</i>' : '') + '</button>').join('');
     return;
@@ -2121,7 +2143,7 @@ function renderTown() {
   const T = TOWN.filter(t => t.id === townView)[0];
   $('#townTitle').textContent = T.n;
   TOWN.forEach(t => { $(t.view).hidden = t.id !== townView; });
-  ({ store: renderStore, sell: renderMarketplace, auction: renderMarket, trade: renderTrade })[townView]();
+  ({ store: renderStore, sell: renderMarketplace, auction: renderMarket, trade: renderTrade, stickers: renderStickers })[townView]();
 }
 function renderTrade() {
   const el = $('#tradeView'); if (!el) return;
@@ -2228,6 +2250,144 @@ Object.assign(ACT, {
   'mk-buy': a => { const l = NET.market.filter(x => x.id === a.dataset.id)[0]; if (!l || !FISH[l.fish.fid]) return; askConfirm('Buy the ' + FISH[l.fish.fid].name + '?', fmtSize(l.fish.size) + ' from ' + nameOf(l.seller) + ' for ' + l.price.toLocaleString() + ' coins.', 'Buy', () => buyListing(l.id), 'ok'); },
   'mk-cancel': async a => { let ok = false; try { ok = await DB.cancelListing(a.dataset.id); } catch (e) { /* shown below */ } toast(ok ? 'Listing cancelled. Your fish is coming back to your bag.' : 'Could not cancel. It may already be sold.'); }
 });
+
+/* ================= Stickers: gacha, album, gifting, diamonds ================= */
+let stkTab = 'pull';
+const diaI = n => '<svg class="gem" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22 L2 9 L7 3 H17 L22 9z" fill="#5bc8ff" stroke="#1d6fd0" stroke-width="1.6" stroke-linejoin="round"/><path d="M2 9 H22 M8 9 L12 22 L16 9 M7 3 L8 9 M17 3 L16 9" stroke="#fff" stroke-width="1.2" fill="none" opacity=".8"/></svg>' + (n == null ? '' : Number(n).toLocaleString());
+const stkOwned = () => Object.keys(S.stk || {}).filter(k => STKM[k] && S.stk[k] > 0);
+const PAY_ON = () => ONLINE && !!DB.payments;
+function stkTile(id, extra) {
+  const d = STKM[id], n = (S.stk || {})[id] || 0;
+  return '<button type="button" class="stk r' + d[2] + (n ? '' : ' locked') + '" data-act="stk-open" data-id="' + id + '"' + (extra || '') + ' aria-label="' + (n ? esc(d[1]) : 'Locked sticker') + '">' + stkSVG(id) + (n > 1 ? '<i class="cnt">x' + n + '</i>' : '') + '<span>' + (n ? esc(d[1]) : '???') + '</span></button>';
+}
+function oddsHTML(cur) {
+  const o = GACHA[cur].odds;
+  return STKR.map((r, i) => '<div class="odd"><span class="pill r' + i + '">' + r + '</span><b>' + o[i] + '%</b></div>').join('');
+}
+function renderStickers() {
+  const el = $('#stickerView'); if (!el) return;
+  const own = stkOwned().length, tabs = '<div class="seg small" id="stkSeg"><button type="button" data-act="stk-tab" data-id="pull"' + (stkTab === 'pull' ? ' class="on"' : '') + '>Pull</button><button type="button" data-act="stk-tab" data-id="album"' + (stkTab === 'album' ? ' class="on"' : '') + '>Album ' + own + '/' + STK.length + '</button></div>';
+  let h = '<div class="wallet"><span class="wchip">' + coinsHTML(S.coins) + '</span>' + (ONLINE ? '<span class="wchip">' + diaI(NET.dia) + (PAY_ON() ? '<button type="button" class="plus" data-act="dia-topup" aria-label="Top up diamonds">+</button>' : '') + '</span>' : '') + '</div>' + tabs;
+  if (stkTab === 'album') {
+    h += '<div class="stkgrid">' + STK.slice().sort((x, y) => x[2] - y[2]).map(s => stkTile(s[0])).join('') + '</div>' + '<p class="muted">Tap a sticker to gift it or see its details. Stickers you own can be sent in chat.</p>';
+  } else {
+    const c = GACHA.coin, d = GACHA.dia, haveD = ONLINE, can = n => S.coins >= n, canD = n => NET.dia >= n;
+    h += '<div class="gbanner gcoin"><div class="gtop"><b>Coin Capsule</b><button type="button" class="link" data-act="stk-odds" data-id="coin">Odds</button></div><div class="gart">' + stkSVG('s06', 64) + stkSVG('s02', 64) + stkSVG('s11', 64) + '</div><div class="gbtns">' +
+      '<button type="button" class="btn primary" data-act="stk-pull" data-cur="coin" data-n="1"' + (can(c.one) ? '' : ' disabled') + '>Pull x1<small>' + coinsHTML(c.one) + '</small></button>' +
+      '<button type="button" class="btn primary" data-act="stk-pull" data-cur="coin" data-n="10"' + (can(c.ten) ? '' : ' disabled') + '>Pull x10<small>' + coinsHTML(c.ten) + '</small></button></div></div>';
+    if (haveD) h += '<div class="gbanner gdia"><div class="gtop"><b>Diamond Capsule</b><button type="button" class="link" data-act="stk-odds" data-id="dia">Odds</button></div><div class="gart">' + stkSVG('s31', 64) + stkSVG('s37', 64) + stkSVG('s38', 64) + '</div>' +
+      '<p class="gnote">Better odds. A x10 pull always includes a Rare or better. A Epic or better is guaranteed within ' + d.pity + ' pulls (' + Math.max(0, d.pity - (S.stkPity || 0)) + ' left).</p><div class="gbtns">' +
+      '<button type="button" class="btn primary" data-act="stk-pull" data-cur="dia" data-n="1"' + (canD(d.one) ? '' : ' disabled') + '>Pull x1<small>' + diaI(d.one) + '</small></button>' +
+      '<button type="button" class="btn primary" data-act="stk-pull" data-cur="dia" data-n="10"' + (canD(d.ten) ? '' : ' disabled') + '>Pull x10<small>' + diaI(d.ten) + '</small></button></div>' +
+      (PAY_ON() ? '<button type="button" class="btn" data-act="dia-topup">Get diamonds</button>' : '<p class="muted">Diamond top-up is not set up yet.</p>') + '</div>';
+    else h += '<p class="muted">Sign in online to use diamonds.</p>';
+    h += '<p class="muted tiny">Gacha rewards are random. Odds are shown for every capsule. Stickers are digital collectibles with no cash value.</p>';
+  }
+  setHTML(el, h);
+}
+function rollRarity(odds, minR) {
+  let t = odds.reduce((a, b) => a + b, 0), x = Math.random() * t, r = 0;
+  for (let i = 0; i < odds.length; i++) { x -= odds[i]; if (x < 0) { r = i; break; } }
+  return Math.max(r, minR || 0);
+}
+function pickSticker(r) { const pool = STK.filter(s => s[2] === r); return pool[Math.floor(Math.random() * pool.length)][0]; }
+function doPulls(cur, n) {
+  const G = GACHA[cur], out = [];
+  for (let i = 0; i < n; i++) {
+    let minR = 0;
+    if (cur === 'dia') {
+      if (n === 10 && i === 9 && !out.some(id => STKM[id][2] >= 2)) minR = 2;
+      if ((S.stkPity || 0) >= G.pity - 1) minR = Math.max(minR, 3);
+    }
+    let r = rollRarity(G.odds, minR);
+    if (cur === 'dia' && minR === 3 && r === 3 && Math.random() < .15) r = 4;
+    if (cur === 'dia') S.stkPity = r >= 3 ? 0 : (S.stkPity || 0) + 1;
+    const id = pickSticker(r); out.push(id);
+  }
+  return out;
+}
+async function stkPull(cur, n) {
+  if (pulling) return; const G = GACHA[cur], cost = n === 10 ? G.ten : G.one;
+  if (cur === 'coin') { if (S.coins < cost) { toast('Not enough coins.'); return; } }
+  else { if (!ONLINE) { toast('Diamonds need an online account.'); return; } if (NET.dia < cost) { toast('Not enough diamonds.'); return; } }
+  pulling = true;
+  try {
+    if (cur === 'coin') S.coins -= cost; else await DB.spendDia(cost);
+    const got = doPulls(cur, n), fresh = got.map(id => !(S.stk[id] > 0));
+    got.forEach(id => { S.stk[id] = (S.stk[id] || 0) + 1; }); S.st.stkPulls = (S.st.stkPulls || 0) + n;
+    DB.saveNow ? DB.saveNow(S) : persist(); persist(); renderAll(); showPullResult(got, fresh);
+    if (got.some(id => STKM[id][2] >= 3)) FX.play('ach'); else FX.play('coin');
+  } catch (e) { toast('Pull failed. You were not charged.'); if (cur === 'coin') { S.coins += cost; persist(); } }
+  pulling = false;
+}
+let pulling = false;
+function showPullResult(ids, fresh) {
+  const best = Math.max.apply(null, ids.map(id => STKM[id][2]));
+  openModal(ids.length > 1 ? 'You got ' + ids.length + ' stickers' : 'You got a sticker', '<div class="pullgrid' + (ids.length === 1 ? ' one' : '') + '">' + ids.map((id, i) => {
+    const d = STKM[id]; return '<div class="pc r' + d[2] + '" style="--i:' + i + '">' + stkSVG(id) + '<b>' + esc(d[1]) + '</b><span class="pill r' + d[2] + '">' + STKR[d[2]] + '</span>' + (fresh[i] ? '<i class="newb">NEW</i>' : '') + '</div>';
+  }).join('') + '</div><div class="acts"><button class="btn primary" type="button" data-act="close-modal">Nice!</button></div>' + (best >= 3 ? '<div class="burst" aria-hidden="true"></div>' : ''));
+}
+function openTopup() {
+  if (!PAY_ON()) { toast('Top-up is not set up yet.'); return; }
+  openModal('Get diamonds', '<p class="muted">Pay with GCash, Maya or QR Ph (works with Maribank and most bank apps). You pay on a secure PayMongo page. Diamonds arrive in a few seconds.</p><div class="pkgs">' +
+    DPKG.map(p => '<button type="button" class="pkg" data-act="dia-buy" data-id="' + p.id + '">' + (p.tag ? '<i class="ptag">' + p.tag + '</i>' : '') + '<div class="pg">' + diaI(p.dia) + '</div><b>₱' + p.php + '</b></button>').join('') +
+    '</div><p class="muted tiny">Diamonds are digital items and are not refundable. Players under 18 should ask a parent or guardian first. Problem with a payment? Message the admin with your PayMongo receipt.</p>');
+}
+async function buyDia(id) {
+  const p = DPKG.filter(x => x.id === id)[0]; if (!p) return;
+  askConfirm('Buy ' + p.dia + ' diamonds?', 'You will pay ₱' + p.php + ' on the PayMongo checkout page (GCash, Maya or QR Ph).', 'Continue to payment', async () => {
+    toast('Opening checkout...');
+    try { const url = await DB.createCheckout(id); DB.saveNow && DB.saveNow(S); location.href = url; } catch (e) { toast('Could not open checkout. Try again.'); }
+  }, 'ok');
+}
+function stkPicker(forChat, to) {
+  const own = stkOwned();
+  if (!own.length) { openModal('Stickers', '<p class="muted">You do not have stickers yet. Pull some at Town › Sticker Gacha.</p>'); return; }
+  openModal(forChat ? 'Send a sticker' : 'Pick a sticker to gift', '<div class="stkgrid">' + own.sort().map(id => '<button type="button" class="stk r' + STKM[id][2] + '" data-act="' + (forChat ? 'th-stk-send' : 'stk-giftgo') + '" data-id="' + id + '"' + (to ? ' data-to="' + esc(to) + '"' : '') + '>' + stkSVG(id) + (S.stk[id] > 1 ? '<i class="cnt">x' + S.stk[id] + '</i>' : '') + '<span>' + esc(STKM[id][1]) + '</span></button>').join('') + '</div>');
+}
+Object.assign(ACT, {
+  'stk-tab': a => { stkTab = a.dataset.id; renderStickers(); },
+  'stk-pull': a => { const cur = a.dataset.cur, n = +a.dataset.n, G = GACHA[cur], cost = n === 10 ? G.ten : G.one;
+    askConfirm('Pull x' + n + '?', 'This costs ' + cost.toLocaleString() + (cur === 'coin' ? ' coins' : ' diamonds') + '.', 'Pull', () => stkPull(cur, n), 'ok'); },
+  'stk-odds': a => openModal(GACHA[a.dataset.id].label + ' odds', '<div class="odds">' + oddsHTML(a.dataset.id) + '</div><p class="muted">Each pull rolls a rarity, then a random sticker of that rarity.' + (a.dataset.id === 'dia' ? ' A x10 pull always includes a Rare or better, and an Epic or better is guaranteed within ' + GACHA.dia.pity + ' pulls.' : '') + '</p>'),
+  'stk-open': a => {
+    const id = a.dataset.id, d = STKM[id], n = S.stk[id] || 0;
+    openModal(n ? d[1] : 'Locked sticker', '<div class="stkdet r' + d[2] + (n ? '' : ' locked') + '">' + stkSVG(id) + '</div><p style="text-align:center"><span class="pill r' + d[2] + '">' + STKR[d[2]] + '</span>' + (n ? ' You own ' + n : ' Not found yet') + '</p>' +
+      (n && ONLINE ? '<div class="acts"><button class="btn primary" type="button" data-act="stk-giftpick" data-id="' + id + '">Gift to a friend</button></div>' : ''));
+  },
+  'stk-giftpick': a => {
+    const id = a.dataset.id, fr = Object.keys(NET.friends);
+    if (!fr.length) { toast('Add a friend first.'); return; }
+    openModal('Gift ' + STKM[id][1], '<div class="list">' + fr.map(f => '<div class="prow2"><div class="avw">' + ava(avOf(f), '') + '</div><div class="info"><b>' + esc(nameOf(f)) + '</b></div><button class="btn primary sm" type="button" data-act="stk-giftsend" data-id="' + id + '" data-to="' + esc(f) + '">Send</button></div>').join('') + '</div>');
+  },
+  'stk-giftsend': a => {
+    const id = a.dataset.id, to = a.dataset.to, n = S.stk[id] || 0; if (!n) return;
+    const go = async () => {
+      S.stk[id] = n - 1; if (S.stk[id] <= 0) delete S.stk[id]; persist(); closeModal();
+      try { await DB.sendMail(to, { type: 'sticker', id, why: 'gift' }); S.st.gifts++; DB.saveNow && DB.saveNow(S); toast('Sticker sent to ' + nameOf(to) + '.'); }
+      catch (e) { S.stk[id] = (S.stk[id] || 0) + 1; persist(); toast('Could not send the sticker.'); }
+      renderAll();
+    };
+    if (n === 1) askConfirm('Gift your only copy?', 'You will lose ' + STKM[id][1] + ' from your album.', 'Gift it', go, 'ok'); else go();
+  },
+  'stk-giftto': a => { closeModal(); stkPicker(false, a.dataset.id); },
+  'stk-giftgo': a => ACT['stk-giftsend'](a),
+  'dia-topup': () => openTopup(),
+  'dia-buy': a => { closeModal(); buyDia(a.dataset.id); },
+  'th-stk': () => { if (DMF) stkPicker(true); },
+  'th-stk-send': async a => {
+    const id = a.dataset.id; if (!DMF || !S.stk[id] || muted() || slow('dm')) return; closeModal();
+    try { await DB.sendDM(DMF, 'Sticker', null, id); S.st.chats++; checkAch(); persist(); } catch (e) { toast('Sticker not sent.'); }
+  },
+  'close-modal': () => closeModal()
+});
+/* after paying on PayMongo the player returns to ?paid=1 */
+(() => {
+  try {
+    const q = new URLSearchParams(location.search), p = q.get('paid');
+    if (p) { history.replaceState(null, '', location.pathname + location.hash); setTimeout(() => { if (p === '1') { notify('info', 'Payment received. Your diamonds will appear in a few seconds.', { sound: 'coin' }); } else toast('Payment cancelled.'); }, 1500); }
+  } catch (e) {}
+})();
 
 function frame(now) {
   const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
