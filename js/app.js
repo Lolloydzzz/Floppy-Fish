@@ -680,12 +680,13 @@ const ondot = uid => '<i class="ondot' + (isOn(uid) ? ' on' : '') + '" title="' 
 const avDot = uid => '<div class="avw">' + ava(avOf(uid), '') + ondot(uid) + '</div>';
 const unreadDM = fid => { const m = NET.dmLast[fid]; return !!(m && m.uid !== DB.uid && m.t > ((S.dmSeen || {})[fid] || 0)); };
 const incoming = () => NET.trades.filter(t => t.status === 'open' && t.to === DB.uid);
+function refreshFriendUI() { if (tab === 'social') renderSocial(); if (PV && typeof renderPV === 'function') { try { renderPV(); } catch (e) {} } }
 function friendState(uid) { return NET.friends[uid] ? 'friend' : NET.sent[uid] ? 'sent' : NET.reqs.some(r => r.id === uid) ? 'incoming' : 'none'; }
 function friendBtn(uid) {
   if (!ONLINE || !uid || uid === DB.uid) return '';
   const st = friendState(uid), id = ' data-id="' + esc(uid) + '"';
   if (st === 'friend') return '<button class="btn sm" type="button" data-act="dm-open"' + id + '>Message' + (unreadDM(uid) ? '<span class="dot2">!</span>' : '') + '</button>';
-  if (st === 'sent') return '<button class="btn sm" type="button" data-act="fr-cancel"' + id + '>Requested (cancel)</button>';
+  if (st === 'sent') return '<button class="btn sm sent" type="button" data-act="fr-cancel"' + id + ' title="Tap to cancel">\u2713 Request Sent</button>';
   if (st === 'incoming') return '<button class="btn primary sm" type="button" data-act="fr-accept"' + id + '>Accept request</button>';
   return '<button class="btn primary sm" type="button" data-act="fr-add"' + id + '>Add friend</button>';
 }
@@ -1226,8 +1227,12 @@ const ACT = {
   'th-cancel-reply': () => { REPLY = null; renderReplyBar(); },
   chf: a => { chFilter = a.dataset.id; renderChats(); },
   'chat-del': a => askConfirm('Delete this chat message?', 'It will disappear for everyone.', 'Delete message', () => tryAdmin(() => DB.delChat(a.dataset.id))),
-  'fr-add': async a => { if (muted()) return; try { await DB.sendReq(a.dataset.id); toast('Friend request sent.'); } catch (e) { toast('Could not send the request.'); } },
-  'fr-cancel': async a => { try { await DB.cancelReq(a.dataset.id); toast('Request cancelled.'); } catch (e) { toast('Could not cancel.'); } },
+  'fr-add': async a => {
+    if (muted()) return; const id = a.dataset.id; if (NET.sent[id]) return;
+    NET.sent[id] = 1; refreshFriendUI(); /* show "Request Sent" at once */
+    try { await DB.sendReq(id); toast('Friend request sent.'); } catch (e) { delete NET.sent[id]; refreshFriendUI(); toast('Could not send the request.'); }
+  },
+  'fr-cancel': async a => { const id = a.dataset.id; delete NET.sent[id]; refreshFriendUI(); try { await DB.cancelReq(id); toast('Request cancelled.'); } catch (e) { NET.sent[id] = 1; refreshFriendUI(); toast('Could not cancel.'); } },
   'fr-accept': async a => { try { await DB.acceptReq(a.dataset.id); toast('You are now friends with ' + nameOf(a.dataset.id) + '.'); FX.play('ach'); } catch (e) { toast('Could not accept the request.'); } },
   'fr-decline': async a => { try { await DB.declineReq(a.dataset.id); toast('Request declined.'); } catch (e) { toast('Could not decline.'); } },
   'fr-remove': a => openModal('Remove friend', '<p>Remove <b>' + esc(nameOf(a.dataset.id)) + '</b> from your friends?</p><button class="btn danger big" type="button" data-act="fr-remove-go" data-id="' + esc(a.dataset.id) + '">Remove</button>'),
