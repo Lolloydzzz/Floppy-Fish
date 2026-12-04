@@ -632,15 +632,16 @@ function renderSocial() {
 function renderFeed() {
   const rx = {}; NET.reacts.forEach(r => { const o = rx[r.post] || (rx[r.post] = { h: 0, d: 0, mine: 0 }); if (r.v === 1) o.h++; else if (r.v === -1) o.d++; if (r.uid === DB.uid) o.mine = r.v; });
   const cc = {}; NET.comments.forEach(c => { cc[c.post] = (cc[c.post] || 0) + 1; });
-  const el = $('#feedList');
+  const el = $('#feedList'), cav = $('#cmAv'); if (cav) cav.innerHTML = ava(S.pub.av, '');
   el.innerHTML = NET.posts.length ? NET.posts.map(p => {
-    const m = rx[p.id] || { h: 0, d: 0, mine: 0 };
-    return '<article class="post"><div class="ph">' + ava(avOf(p.uid), 'sm') + '<div class="grow"><b>' + whoBtn(p.uid) + '</b><time>' + timeAgo(p.t) + '</time></div>' +
-      (p.uid !== DB.uid ? '<button class="link xdel" type="button" data-act="report" data-kind="post" data-id="' + esc(p.id) + '" data-uid="' + esc(p.uid) + '">Report</button>' : '') + (p.uid === DB.uid || isAdmin() ? '<button class="btn sm" type="button" data-act="post-del" data-id="' + esc(p.id) + '">Delete</button>' : '') + '</div>' +
-      '<div class="txt">' + esc(p.text) + '</div>' + (p.fish && FISH[p.fish.fid] ? '<div class="shared"><div class="pic">' + fishPic(FISH[p.fish.fid]) + '</div><div><b>' + esc(FISH[p.fish.fid].name) + '</b><div><span class="pill r' + FISH[p.fish.fid].r + '">' + RN[FISH[p.fish.fid].r] + '</span> ' + fmtSize(+p.fish.size || 0) + '</div></div></div>' : '') + '<div class="react">' +
-      '<button class="btn' + (m.mine === 1 ? ' on' : '') + '" type="button" data-act="react" data-id="' + esc(p.id) + '" data-v="1" aria-pressed="' + (m.mine === 1) + '">&#9829; Heart ' + m.h + '</button>' +
-      '<button class="btn' + (m.mine === -1 ? ' on' : '') + '" type="button" data-act="react" data-id="' + esc(p.id) + '" data-v="-1" aria-pressed="' + (m.mine === -1) + '">&#9662; Dislike ' + m.d + '</button>' +
-      '<button class="btn" type="button" data-act="comments" data-id="' + esc(p.id) + '">Comments ' + (cc[p.id] || 0) + '</button></div></article>';
+    const m = rx[p.id] || { h: 0, d: 0, mine: 0 }, id = esc(p.id), f = p.fish && FISH[p.fish.fid] ? FISH[p.fish.fid] : null;
+    return '<article class="post"><div class="ph"><div class="avw">' + ava(avOf(p.uid), '') + ondot(p.uid) + '</div><div class="grow"><b>' + whoBtn(p.uid) + (NET.admins[p.uid] ? ' <span class="pill adm">Admin</span>' : '') + '</b><time>' + timeAgo(p.t) + '</time></div>' +
+      (p.uid !== DB.uid ? '<button class="link xdel" type="button" data-act="report" data-kind="post" data-id="' + id + '" data-uid="' + esc(p.uid) + '">Report</button>' : '') + (p.uid === DB.uid || isAdmin() ? '<button class="link xdel dng" type="button" data-act="post-del" data-id="' + id + '">Delete</button>' : '') + '</div>' +
+      '<div class="txt">' + esc(p.text) + '</div>' + (f ? '<div class="shared r' + f.r + '"><div class="pic">' + fishPic(f) + '</div><div><b>' + esc(f.name) + '</b><div><span class="pill r' + f.r + '">' + RN[f.r] + '</span> ' + fmtSize(+p.fish.size || 0) + '</div></div></div>' : '') +
+      '<div class="react">' +
+      '<button class="' + (m.mine === 1 ? 'on' : '') + '" type="button" data-act="react" data-id="' + id + '" data-v="1" aria-pressed="' + (m.mine === 1) + '"><span class="ic">&#9829;</span> ' + m.h + '</button>' +
+      '<button class="' + (m.mine === -1 ? 'on dn' : '') + '" type="button" data-act="react" data-id="' + id + '" data-v="-1" aria-pressed="' + (m.mine === -1) + '"><span class="ic">&#9662;</span> ' + m.d + '</button>' +
+      '<button type="button" data-act="comments" data-id="' + id + '"><span class="ic">&#128172;</span> ' + (cc[p.id] || 0) + '</button></div></article>';
   }).join('') : '<div class="card muted">No posts yet. Be the first to share a catch.</div>';
 }
 let chFilter = 'all';
@@ -665,10 +666,12 @@ function renderPeople() {
   const L = Object.keys(NET.players).map(id => NET.players[id]).filter(p => !q || (p.name || '').toLowerCase().includes(q));
   L.sort((a, b) => ((b.stats && b.stats[psort]) || 0) - ((a.stats && a.stats[psort]) || 0));
   document.querySelectorAll('#psort button').forEach(b => b.classList.toggle('on', b.dataset.id === psort));
+  const medal = ['\uD83E\uDD47', '\uD83E\uDD48', '\uD83E\uDD49'], key = { species: 'species', earned: 'coins earned', caught: 'caught' }[psort] || '';
   $('#peopleList').innerHTML = L.length ? L.map((p, i) => {
-    const st = p.stats || {};
-    return '<div class="prow2"><div class="rank">' + (i + 1) + '</div><div class="avw">' + ava(p.av, '') + ondot(p.id) + '</div>' + '<div class="info"><b>' + esc(p.name) + (p.id === DB.uid ? ' (you)' : '') + (NET.admins[p.id] ? ' <span class="pill adm">Admin</span>' : '') + '</b><span>' + (st.species || 0) + '/' + TOTAL + ' species · ' + (st.caught || 0).toLocaleString() + ' caught · ' + (st.earned || 0).toLocaleString() + ' coins</span></div>' +
-      '<div class="acts2 col">' + friendBtn(p.id) + '<button class="btn sm" type="button" data-act="profile" data-id="' + esc(p.id) + '">View</button></div></div>';
+    const st = p.stats || {}, big = psort === 'species' ? (st.species || 0) + '/' + TOTAL : (st[psort] || 0).toLocaleString();
+    return '<div class="prow2 pr' + (i < 3 && !q ? ' top' + (i + 1) : '') + (p.id === DB.uid ? ' meh' : '') + '"><div class="rank">' + (i < 3 && !q ? medal[i] : i + 1) + '</div><button type="button" class="avbtn" data-act="profile" data-id="' + esc(p.id) + '" aria-label="View ' + esc(p.name) + '"><div class="avw">' + ava(p.av, '') + ondot(p.id) + '</div></button>' +
+      '<div class="info"><b>' + esc(p.name) + (p.id === DB.uid ? ' (you)' : '') + (NET.admins[p.id] ? ' <span class="pill adm">Admin</span>' : '') + '</b><span><em class="big">' + big + '</em> ' + key + ' · Lv ' + anglerLevel(st).lvl + '</span></div>' +
+      (p.id === DB.uid ? '' : '<div class="acts2 col">' + friendBtn(p.id) + '</div>') + '</div>';
   }).join('') : '<div class="card muted">No players found.</div>';
 }
 /* ---------- friends, private messages, online dots, trading ---------- */
@@ -701,10 +704,14 @@ function tradeRow(t) {
   return '<div class="row"><div class="pic">' + fishPic(d) + '</div><div class="info"><b>' + esc(d.name) + ' · ' + fmtSize(t.fish.size) + '</b><span>' +
     (mine ? 'You offered it to ' : '') + whoBtn(other) + (mine ? ' ' : ' offers it ') + esc(askText(t)) + '</span></div><div class="acts2 col">' + btns + '</div></div>';
 }
+function friendMenu(f) {
+  const id = ' data-id="' + esc(f) + '"';
+  openModal(nameOf(f), '<div class="stack"><button class="btn" type="button" data-act="trade-open"' + id + '>Trade / Gift a fish</button><button class="btn" type="button" data-act="gift-open"' + id + '>Gift coins</button><button class="btn" type="button" data-act="profile"' + id + '>View profile</button><button class="btn danger" type="button" data-act="fr-remove"' + id + '>Remove from friends</button></div>');
+}
 function friendRow(id) {
-  const seen = NET.presence[id];
-  return '<div class="prow2">' + avDot(id) + '<div class="info"><b>' + whoBtn(id) + '</b><span>' + (isOn(id) ? 'Online now' : seen ? 'Last seen ' + timeAgo(seen) : 'Offline') + '</span></div>' +
-    '<div class="acts2 col">' + friendBtn(id) + '<button class="btn sm" type="button" data-act="trade-open" data-id="' + esc(id) + '">Trade / Gift</button><button class="btn sm" type="button" data-act="gift-open" data-id="' + esc(id) + '">Gift coins</button></div></div>';
+  const seen = NET.presence[id], on = isOn(id), m = NET.dmLast[id];
+  return '<div class="prow2 fr' + (on ? ' on' : '') + '"><button type="button" class="avbtn" data-act="profile" data-id="' + esc(id) + '" aria-label="View profile">' + avDot(id) + '</button><div class="info"><b>' + esc(nameOf(id)) + '</b><span class="' + (on ? 'okt' : '') + '">' + (on ? 'Online now' : seen ? 'Last seen ' + timeAgo(seen) : 'Offline') + '</span></div>' +
+    '<div class="acts2 frb"><button class="btn primary sm" type="button" data-act="dm-open" data-id="' + esc(id) + '">Message' + (unreadDM(id) ? '<span class="dot2">!</span>' : '') + '</button><button class="btn sm" type="button" data-act="fr-more" data-id="' + esc(id) + '" aria-label="More options">⋯</button></div></div>';
 }
 function renderFriends() {
   const el = $('#s-friends'); if (!el || !ONLINE) return;
@@ -846,6 +853,7 @@ async function answerTrade(id, action, myIdx) {
 const lastSend = {};
 const slow = kind => { const n = Date.now(); if (n - (lastSend[kind] || 0) < 1500) { toast('Slow down a little.'); return true; } lastSend[kind] = n; return false; };
 $('#chq').addEventListener('input', renderChats);
+$('#postText').addEventListener('input', () => { $('#cmCount').textContent = $('#postText').value.length + '/500'; });
 $('#psearch').addEventListener('input', renderPeople);
 
 let CM = null;
@@ -900,11 +908,16 @@ function visitorsHTML() {
 function profileHTML(p, isMe, uid) {
   const L = anglerLevel(p.stats);
   const da = (p.dispAch || []).filter(id => ACH[id]);
-  let h = '<div class="phero"><div class="avc xxl' + frCls(p.av) + '">' + avatarSVG(p.av) + '</div><div class="grow"><h2>' + esc(p.name) + (p.title ? ' <span class="pill ttl">' + esc(p.title) + '</span>' : '') + (p.stats && p.stats.stars ? ' <span class="pill star">★ ' + p.stats.stars + '</span>' : '') + (uid && NET.admins[uid] ? ' <span class="pill adm">Admin</span>' : '') + '</h2>' +
-    '<div class="lvl">Angler level <b>' + L.lvl + '</b></div><div class="cap lvlbar" role="img" aria-label="Level progress"><i style="width:' + L.pct + '%"></i></div>' +
-    '<div class="xp">Angler points: ' + L.xp.toLocaleString() + ' / ' + L.hi.toLocaleString() + '</div>' +
-    (p.bio ? '<p class="bio">' + esc(p.bio) + '</p>' : (isMe ? '<p class="muted">Add a bio with Edit profile.</p>' : '')) + '</div>' +
-    (isMe ? '<button class="btn primary sm" type="button" data-act="edit-profile">Edit profile</button>' : (ONLINE && uid ? '<div class="acts2 col">' + friendBtn(uid) + (NET.friends[uid] ? '<button class="btn sm" type="button" data-act="trade-open" data-id="' + esc(uid) + '">Trade</button>' : '') + '</div>' : '')) + '</div>';
+  const bgc = BG[(p.aq && p.aq.bg) || 'pond'] || BG.pond, stt = p.stats || {};
+  const cmp = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'k' : n.toLocaleString();
+  const tiles = [[(stt.species || 0) + '/' + TOTAL, 'Species'], [cmp(stt.caught || 0), 'Caught'], [(p.ach || []).length + '/' + ACHS.length, 'Trophies'], [stt.stars ? '★ ' + stt.stars : cmp(stt.earned || 0), stt.stars ? 'Prestige' : 'Coins earned']];
+  let h = '<div class="phero2"><div class="pcover" style="--ca:' + bgc.a + ';--cb:' + bgc.b + '"><i class="cb1"></i><i class="cb2"></i><i class="cb3"></i></div>' +
+    '<div class="pbody"><div class="pavrow"><div class="pavwrap"><div class="avc xxl' + frCls(p.av) + '">' + avatarSVG(p.av) + '</div>' + (uid ? ondot(uid) : '') + '</div><span class="lvlchip">Lv ' + L.lvl + '</span></div>' +
+    '<h2 class="pname">' + esc(p.name) + '</h2><div class="ptags">' + (p.title ? '<span class="pill ttl">' + esc(p.title) + '</span>' : '') + (stt.stars ? '<span class="pill star">★ ' + stt.stars + '</span>' : '') + (uid && NET.admins[uid] ? '<span class="pill adm">Admin</span>' : '') + '</div>' +
+    (p.bio ? '<p class="bio">' + esc(p.bio) + '</p>' : (isMe ? '<p class="muted">Add a bio with Edit profile.</p>' : '')) +
+    '<div class="lvlrow"><div class="cap lvlbar" role="img" aria-label="Level progress"><i style="width:' + L.pct + '%"></i></div><span class="xp">' + L.xp.toLocaleString() + ' / ' + L.hi.toLocaleString() + ' pts</span></div>' +
+    '<div class="ptiles">' + tiles.map(t => '<div><b>' + t[0] + '</b><span>' + t[1] + '</span></div>').join('') + '</div>' +
+    (isMe ? '<div class="pact"><button class="btn primary" type="button" data-act="edit-profile">Edit profile</button></div>' : (ONLINE && uid ? '<div class="pact">' + friendBtn(uid) + (NET.friends[uid] ? '<button class="btn" type="button" data-act="trade-open" data-id="' + esc(uid) + '">Trade</button>' : '') + '</div>' : '')) + '</div></div>';
   const left = [panel('Game Records', recordsHTML(p))];
   if (isMe && ONLINE) left.push(panel('Last Visitors', visitorsHTML()));
   if (ONLINE) left.push(panel('Posts', postsHTML(uid)));
@@ -1138,7 +1151,7 @@ const ACT = {
   'auc-cancel': async a => { try { const ok = await DB.cancelAuction(a.dataset.id); toast(ok ? 'Listing cancelled.' : 'Too late to cancel.'); } catch (e) { toast('Could not cancel.'); } },
   post: async () => {
     const t = $('#postText').value.trim(); if (!t || muted() || slow('post')) return;
-    try { await DB.addPost(t); $('#postText').value = ''; S.st.posts++; checkAch(); persist(); toast('Posted.'); } catch (e) { toast('Post failed. Try again.'); }
+    try { await DB.addPost(t); $('#postText').value = ''; $('#cmCount').textContent = '0/500'; S.st.posts++; checkAch(); persist(); toast('Posted.'); } catch (e) { toast('Post failed. Try again.'); }
   },
   'post-del': a => askConfirm('Delete this post?', 'This also removes it from the Feed for everyone. You cannot undo it.', 'Delete post', async () => { try { await DB.delPost(a.dataset.id); toast('Post deleted.'); } catch (e) { toast('Could not delete.'); } }),
   react: async a => {
@@ -1205,7 +1218,8 @@ const ACT = {
   'adm-unban': a => tryAdmin(() => DB.unban(a.dataset.id), 'Player unmuted.'),
   'th-back': () => closeThread(),
   'th-close': a => { if (a === document.getElementById('rxPop') || true) $('#rxPop').hidden = true; },
-  'th-menu': () => { if (!DMF) return; const f = DMF, id = ' data-id="' + esc(f) + '"'; openModal(nameOf(f), '<div class="stack"><button class="btn" type="button" data-act="trade-open"' + id + '>Trade / Gift a fish</button><button class="btn" type="button" data-act="gift-open"' + id + '>Gift coins</button><button class="btn" type="button" data-act="profile"' + id + '>View profile</button><button class="btn danger" type="button" data-act="fr-remove"' + id + '>Remove from friends</button></div>'); },
+  'th-menu': () => { if (DMF) friendMenu(DMF); },
+  'fr-more': a => friendMenu(a.dataset.id),
   'th-rx': a => { $('#rxPop').hidden = true; reactDM(a.dataset.e); },
   'th-reply': () => { const m = (NET.dm || []).find(x => x.id === RXID); $('#rxPop').hidden = true; if (!m) return; REPLY = { id: m.id, uid: m.uid, text: m.text.slice(0, 80) }; renderReplyBar(); $('#dmText').focus(); },
   'th-copy': () => { const m = (NET.dm || []).find(x => x.id === RXID); $('#rxPop').hidden = true; if (m && navigator.clipboard) navigator.clipboard.writeText(m.text).then(() => toast('Copied.'), () => {}); },
