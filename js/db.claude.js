@@ -227,7 +227,7 @@ DB.cancelReq  = async to => { await DB.db.doc('reqs/' + to + '/from/' + DB.uid).
 DB.unfriend   = async fid => { await DB.db.doc('friends/' + DB.uid + '/with/' + fid).delete().catch(() => {}); await DB.db.doc('friends/' + fid + '/with/' + DB.uid).delete().catch(() => {}); };
 DB.subDMLast = (fid, cb) => DB.sub(DB.db.collection('dms/' + DB.pair(fid) + '/msgs').orderBy('t', 'desc').limit(1), cb);
 DB.subDM     = (fid, cb) => DB.sub(DB.db.collection('dms/' + DB.pair(fid) + '/msgs').orderBy('t', 'desc').limit(60), cb);
-DB.sendDM    = (fid, text, rto) => DB.db.collection('dms/' + DB.pair(fid) + '/msgs').add(Object.assign({ uid: DB.uid, text: String(text).slice(0, 300), t: Date.now() }, rto ? { rto: { uid: String(rto.uid), text: String(rto.text).slice(0, 80) } } : {}));
+DB.sendDM    = (fid, text, rto, stk) => DB.db.collection('dms/' + DB.pair(fid) + '/msgs').add(Object.assign({ uid: DB.uid, text: String(text).slice(0, 300), t: Date.now() }, stk ? { stk: String(stk).slice(0, 8) } : {}, rto ? { rto: { uid: String(rto.uid), text: String(rto.text).slice(0, 80) } } : {}));
 DB.reactDM   = async (fid, id, emoji) => { const ref = DB.db.doc('dms/' + DB.pair(fid) + '/msgs/' + id), d = await ref.get(), o = d.data ? d.data() : null; if (!o) return; o.rx = Object.assign({}, o.rx, { [DB.uid]: emoji || '' }); await ref.set(o); };
 DB.beat = () => DB.online ? DB.db.doc('presence/' + DB.uid).set({ t: Date.now() }).catch(() => {}) : null;
 DB.subPresence = cb => DB.sub(DB.db.collection('presence').limit(300), cb);
@@ -262,6 +262,9 @@ DB.answerTrade = async function (id, action, myFish) {
 /* ---------- daily contest, crews, wanted board, reports (same interface as the Firebase file) ---------- */
 DB.subTourney = (key, cb) => DB.sub(DB.db.collection('tourney/' + key + '/entries'), l => cb(l.sort((a, b) => b.size - a.size).slice(0, 20)));
 DB.getTourney = async key => { const q = await DB.db.collection('tourney/' + key + '/entries').get(); return q.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.size - a.size).slice(0, 20); };
+DB.subSeasonTop = (n, cb) => DB.sub(DB.db.collection('season/' + n + '/entries'), l => cb(l.sort((a, b) => b.rp - a.rp).slice(0, 20)));
+DB.getSeasonTop = async (n, k) => { const q = await DB.db.collection('season/' + n + '/entries').get(); return q.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.rp - a.rp).slice(0, k || 20); };
+DB.submitSeason = (n, e) => DB.db.doc('season/' + n + '/entries/' + DB.uid).set(Object.assign({ uid: DB.uid, t: Date.now() }, e));
 DB.submitTourney = (key, e) => DB.db.doc('tourney/' + key + '/entries/' + DB.uid).set(Object.assign({ uid: DB.uid, t: Date.now() }, e));
 
 DB.subCrews = cb => DB.sub(DB.db.collection('crews').orderBy('t', 'desc').limit(40), cb);
@@ -328,3 +331,10 @@ DB.cancelListing = async function (id) {
     return true;
   } catch (e) { return false; }
 };
+
+
+/* ---------- diamonds: preview only (real payments exist only in the Firebase build) ---------- */
+DB.payments = false;
+DB.subWallet = cb => { const ref = DB.db.doc('wallets/' + DB.uid); let off = null; try { off = ref.onSnapshot(d => cb(d.exists ? (d.data().dia || 0) : 0)); } catch (e) { cb(0); } return () => off && off(); };
+DB.spendDia = async n => { const ref = DB.db.doc('wallets/' + DB.uid), d = await ref.get(), cur = d.exists ? (d.data().dia || 0) : 0; if (cur < n) throw new Error('short'); await ref.set({ dia: cur - n }); };
+DB.createCheckout = async () => { throw new Error('off'); };
