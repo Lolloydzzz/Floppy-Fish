@@ -293,7 +293,7 @@ DB.unfriend = async fid => {
 };
 DB.subDMLast = (fid, cb) => DB.sub(DB.fs.collection('dms/' + DB.pair(fid) + '/msgs').orderBy('t', 'desc').limit(1), cb);
 DB.subDM     = (fid, cb) => DB.sub(DB.fs.collection('dms/' + DB.pair(fid) + '/msgs').orderBy('t', 'desc').limit(60), cb);
-DB.sendDM    = (fid, text, rto) => DB.fs.collection('dms/' + DB.pair(fid) + '/msgs').add(Object.assign({ uid: DB.uid, text: String(text).slice(0, 300), t: Date.now() }, rto ? { rto: { uid: String(rto.uid), text: String(rto.text).slice(0, 80) } } : {}));
+DB.sendDM    = (fid, text, rto, stk) => DB.fs.collection('dms/' + DB.pair(fid) + '/msgs').add(Object.assign({ uid: DB.uid, text: String(text).slice(0, 300), t: Date.now() }, stk ? { stk: String(stk).slice(0, 8) } : {}, rto ? { rto: { uid: String(rto.uid), text: String(rto.text).slice(0, 80) } } : {}));
 DB.reactDM   = (fid, id, emoji) => DB.fs.doc('dms/' + DB.pair(fid) + '/msgs/' + id).update({ ['rx.' + DB.uid]: emoji || '' });
 DB.beat = () => DB.online ? DB.fs.doc('presence/' + DB.uid).set({ t: Date.now() }).catch(() => {}) : null;
 DB.subPresence = cb => DB.sub(DB.fs.collection('presence').where('t', '>', Date.now() - 3600000), cb);
@@ -337,6 +337,9 @@ DB.answerTrade = async function (id, action, myFish) {
 /* ---------- daily contest, crews, wanted board, reports ---------- */
 DB.subTourney = (key, cb) => DB.sub(DB.fs.collection('tourney/' + key + '/entries').orderBy('size', 'desc').limit(20), cb);
 DB.getTourney = async key => { const q = await DB.fs.collection('tourney/' + key + '/entries').orderBy('size', 'desc').limit(20).get(); return q.docs.map(d => Object.assign({ id: d.id }, d.data())); };
+DB.subSeasonTop = (n, cb) => DB.sub(DB.fs.collection('season/' + n + '/entries').orderBy('rp', 'desc').limit(20), cb);
+DB.getSeasonTop = async (n, k) => { const q = await DB.fs.collection('season/' + n + '/entries').orderBy('rp', 'desc').limit(k || 20).get(); return q.docs.map(d => Object.assign({ id: d.id }, d.data())); };
+DB.submitSeason = (n, e) => DB.fs.doc('season/' + n + '/entries/' + DB.uid).set(Object.assign({ uid: DB.uid, t: Date.now() }, e));
 DB.submitTourney = (key, e) => DB.fs.doc('tourney/' + key + '/entries/' + DB.uid).set(Object.assign({ uid: DB.uid, t: Date.now() }, e));
 
 DB.subCrews = cb => DB.sub(DB.fs.collection('crews').orderBy('t', 'desc').limit(40), cb);
@@ -405,4 +408,20 @@ DB.cancelListing = async function (id) {
       return true;
     });
   } catch (e) { return false; }
+};
+
+
+/* ---------- diamonds (wallet) and payments ----------
+   The wallet can only be raised by the server (Cloud Function after PayMongo confirms a payment).
+   A player may only lower their own balance when they spend diamonds. See functions/ and the rules. */
+DB.payments = (typeof FUNCTIONS_URL !== 'undefined' && !!FUNCTIONS_URL);
+DB.subWallet = cb => DB.fs.doc('wallets/' + DB.uid).onSnapshot(d => cb(d.exists ? (d.data().dia || 0) : 0), () => cb(0));
+DB.spendDia = n => DB.fs.runTransaction(async t => {
+  const ref = DB.fs.doc('wallets/' + DB.uid), d = await t.get(ref), cur = d.exists ? (d.data().dia || 0) : 0;
+  if (cur < n) throw new Error('short'); t.set(ref, { dia: cur - n });
+});
+DB.createCheckout = async pkg => {
+  if (!DB.payments) throw new Error('off');
+  const tok = await DB.user.getIdToken(), r = await fetch(FUNCTIONS_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ pkg }) });
+  const j = await r.json().catch(() => ({})); if (!r.ok || !j.url) throw new Error(j.error || 'failed'); return j.url;
 };
