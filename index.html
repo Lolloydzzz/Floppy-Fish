@@ -135,6 +135,7 @@ document.addEventListener('DOMContentLoaded', __showBoot);
           <div id="shopView" class="stack" hidden></div>
           <div id="sellView" class="stack" hidden></div>
           <div id="marketView" class="stack" hidden></div>
+          <div id="stickerView" class="stack" hidden></div>
           <div id="tradeView" class="stack" hidden></div>
         </div>
       </div>
@@ -172,6 +173,7 @@ document.addEventListener('DOMContentLoaded', __showBoot);
             <button type="button" data-act="psort" data-id="species" class="on">Most species</button>
             <button type="button" data-act="psort" data-id="earned">Most coins</button>
             <button type="button" data-act="psort" data-id="caught">Most caught</button>
+            <button type="button" data-act="psort" data-id="rp">By rank</button>
           </div>
           <div class="stack" id="peopleList"></div>
         </div>
@@ -218,7 +220,7 @@ document.addEventListener('DOMContentLoaded', __showBoot);
   <div class="thhead"><button type="button" class="thb" data-act="th-back" aria-label="Back">&#8249;</button><div class="thwho" id="thWho"></div><button type="button" class="thb" data-act="th-menu" aria-label="More">&#8943;</button></div>
   <div id="thList" aria-live="polite"></div>
   <div id="thReply" hidden></div>
-  <form id="dmForm" autocomplete="off"><label for="dmText" class="sr">Message</label><input type="text" id="dmText" maxlength="300" placeholder="Message"><button class="btn primary" type="submit">Send</button></form>
+  <form id="dmForm" autocomplete="off"><button type="button" class="btn stkbtn" data-act="th-stk" aria-label="Send a sticker">&#9786;</button><label for="dmText" class="sr">Message</label><input type="text" id="dmText" maxlength="300" placeholder="Message"><button class="btn primary" type="submit">Send</button></form>
 </div>
 <div id="rxPop" hidden data-act="th-close"><div class="pop" id="rxBox"></div></div>
 <div id="toast" hidden></div>
