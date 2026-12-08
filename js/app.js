@@ -45,21 +45,23 @@ function newSave(name, av) {
     v: 2, coins: 0, rod: 0, boat: 0, loc: 'pond', bait: {}, baitEq: 'none', bag: [], book: {},
     st: { caught: 0, earned: 0, baitUsed: 0, won: 0, sold: 0, posts: 0, chats: 0, sailed: { pond: 1 }, night: 0, rain: 0, event: 0, tour: 0, trades: 0, gifts: 0, shared: 0, quests: 0, stkPulls: 0 },
     q: null, streak: { last: '', n: 0, best: 0, claimed: '' }, cos: { own: { b0: 1, f0: 1, t0: 1 }, boat: 'b0', fx: 'f0', trail: 't0' }, tut: 0, crew: '', tourClaim: {}, crewClaim: '',
-    ach: {}, stk: {}, stkPity: 0, seenMail: [], seenEv: [], dmSeen: {}, vc: {}, notifs: [], ench: {}, pres: 0, aq: { bg: 'pond', decor: [], ownBg: ['pond', 'reef'], ownDecor: [] }, set: { sound: true, vol: 70, haptic: true, toast: true },
+    ach: {}, rk: { s: seasonNo(), rp: 0, peak: 0, hist: [], chk: 0, end: null }, stk: {}, stkPity: 0, seenMail: [], seenEv: [], dmSeen: {}, vc: {}, notifs: [], ench: {}, pres: 0, aq: { bg: 'pond', decor: [], ownBg: ['pond', 'reef'], ownDecor: [] }, set: { sound: true, vol: 70, haptic: true, toast: true },
     pub: { name, bio: '', av, show: [], dispAch: [], joined: Date.now() }
   };
 }
 function migrate(s) {
   const d = newSave((s.pub && s.pub.name) || 'Angler', { k: 'fish', col: SWATCH[0], acc: 'none' });
+  const hadRk = s.rk != null;
   Object.keys(d).forEach(k => { if (s[k] == null) s[k] = d[k]; });
   Object.keys(d.st).forEach(k => { if (s.st[k] == null) s.st[k] = d.st[k]; });
   Object.keys(d.pub).forEach(k => { if (s.pub[k] == null) s.pub[k] = d.pub[k]; });
+  if (!hadRk && s.st.caught) { s.rk.rp = Math.min(280, s.st.caught + Object.keys(s.book || {}).length * 5); s.rk.peak = rankOf(s.rk.rp).ti; }
   return s;
 }
 function myPublic() {
   const c = ctxOf(S);
-  return { name: S.pub.name, bio: S.pub.bio, av: S.pub.av, show: S.pub.show, dispAch: S.pub.dispAch, ach: Object.keys(S.ach), joined: S.pub.joined, title: S.pub.title && ACH[S.pub.title] && S.ach[S.pub.title] ? ACH[S.pub.title].t || '' : '',
-    stats: { caught: S.st.caught, species: c.sp, earned: S.st.earned, boat: S.boat, rod: S.rod, stars: S.pres || 0, stk: Object.keys(S.stk || {}).length },
+  return { name: S.pub.name, bio: S.pub.bio, av: S.pub.av, show: S.pub.show, dispAch: S.pub.dispAch, ach: Object.keys(S.ach), joined: S.pub.joined, title: titleText(S.pub.title),
+    stats: { caught: S.st.caught, species: c.sp, earned: S.st.earned, boat: S.boat, rod: S.rod, stars: S.pres || 0, rp: S.rk.rp, rs: S.rk.s, stk: Object.keys(S.stk || {}).length },
     aq: { bg: S.aq.bg, decor: S.aq.decor.slice() } };
 }
 let pubTimer = 0;
@@ -69,7 +71,7 @@ function syncPub() { if (ONLINE && S) DB.publishProfile(myPublic()); }
 function checkAch() {
   const c = ctxOf(S), got = [];
   ACHS.forEach(a => { if (!S.ach[a.id] && a.ck(S, c)) { S.ach[a.id] = Date.now(); got.push(a.n); } });
-  if (got.length) { notify('ach', 'Achievement: ' + got.join(', '), { sound: 'ach' }); persist(); }
+  if (got.length) { addRP(25 * got.length); notify('ach', 'Achievement: ' + got.join(', '), { sound: 'ach' }); persist(); }
 }
 
 /* notifications: kept in the save (newest first), shown as a pop-up and listed under the bell */
@@ -93,7 +95,7 @@ async function boot() {
   $('#bootfish').innerHTML = fishSVG('#ff8a3d');
   try {
     if (typeof DB === 'undefined') throw new Error('The database file did not load. Check the script lines at the bottom of index.html.');
-    if (!DB.subTrades || !DB.subCrews || !DB.subMarket || !DB.reactDM || !DB.subWallet) STALE.push('js/db.' + (DB.acct && DB.acct.mode === 'claude' ? 'claude' : 'firebase') + '.js');
+    if (!DB.subTrades || !DB.subCrews || !DB.subMarket || !DB.reactDM || !DB.subWallet || !DB.submitSeason) STALE.push('js/db.' + (DB.acct && DB.acct.mode === 'claude' ? 'claude' : 'firebase') + '.js');
     if (STALE.length) { bootError('These files are older than the rest: ' + STALE.join(', ') + '. Upload the newest copy of each to GitHub (replace the old one), wait a minute, then refresh with Ctrl+Shift+R.'); return; }
     const ready = await withTimeout(DB.init().then(() => true), 12000, false);
     if (!ready) { DB.online = false; DB.why = 'The game server did not answer in time, so you are playing offline on this device.'; }
@@ -205,10 +207,10 @@ function renderPicker() {
 function startGame() {
   $('#boot').hidden = true; $('#create').hidden = true; $('#game').hidden = false;
   if (!ONLINE && DB.why) { $('#notice').hidden = false; $('#notice').textContent = DB.why; }
-  ensureDaily(); checkAch(); persist(); DB.saveNow(S);
+  ensureDaily(); checkSeason(); checkAch(); persist(); DB.saveNow(S);
   renderAll(); resize();
   if (!S.tut && !S.st.caught) setTimeout(() => { if (!S.tut && $('#modal').hidden) openTutorial(); }, 700);
-  if (ONLINE) { subscribe(); syncPub(); }
+  if (ONLINE) { subscribe(); syncPub(); rkSubmit(); champCheck(); }
   setInterval(tick1s, 1000);
 }
 
@@ -340,6 +342,7 @@ function tick1s() {
   tickN++;
   if (tickN % 10 === 0) sweep();
   if (tickN % 20 === 0) ensureDaily();
+  if (tickN % 3 === 0) checkSeason();
   if (tab === 'market') {
     let ended = false;
     document.querySelectorAll('.cd').forEach(el => {
@@ -668,13 +671,14 @@ function renderChats() {
 function renderPeople() {
   const q = ($('#psearch').value || '').trim().toLowerCase();
   const L = Object.keys(NET.players).map(id => NET.players[id]).filter(p => !q || (p.name || '').toLowerCase().includes(q));
-  L.sort((a, b) => ((b.stats && b.stats[psort]) || 0) - ((a.stats && a.stats[psort]) || 0));
+  const sv = p => psort === 'rp' ? rpOf(p.stats) : ((p.stats && p.stats[psort]) || 0);
+  L.sort((a, b) => sv(b) - sv(a));
   document.querySelectorAll('#psort button').forEach(b => b.classList.toggle('on', b.dataset.id === psort));
-  const medal = ['\uD83E\uDD47', '\uD83E\uDD48', '\uD83E\uDD49'], key = { species: 'species', earned: 'coins earned', caught: 'caught' }[psort] || '';
+  const medal = ['\uD83E\uDD47', '\uD83E\uDD48', '\uD83E\uDD49'], key = { species: 'species', earned: 'coins earned', caught: 'caught', rp: 'RP' }[psort] || '';
   $('#peopleList').innerHTML = L.length ? L.map((p, i) => {
-    const st = p.stats || {}, big = psort === 'species' ? (st.species || 0) + '/' + TOTAL : (st[psort] || 0).toLocaleString();
+    const st = p.stats || {}, big = psort === 'species' ? (st.species || 0) + '/' + TOTAL : psort === 'rp' ? rpOf(st).toLocaleString() : (st[psort] || 0).toLocaleString();
     return '<div class="prow2 pr' + (i < 3 && !q ? ' top' + (i + 1) : '') + (p.id === DB.uid ? ' meh' : '') + '"><div class="rank">' + (i < 3 && !q ? medal[i] : i + 1) + '</div><button type="button" class="avbtn" data-act="profile" data-id="' + esc(p.id) + '" aria-label="View ' + esc(p.name) + '"><div class="avw">' + ava(p.av, '') + ondot(p.id) + '</div></button>' +
-      '<div class="info"><b>' + esc(p.name) + (p.id === DB.uid ? ' (you)' : '') + (NET.admins[p.id] ? ' <span class="pill adm">Admin</span>' : '') + '</b><span><em class="big">' + big + '</em> ' + key + ' · Lv ' + anglerLevel(st).lvl + '</span></div>' +
+      '<div class="info"><b>' + rkMini(st) + esc(p.name) + (p.id === DB.uid ? ' (you)' : '') + (NET.admins[p.id] ? ' <span class="pill adm">Admin</span>' : '') + '</b><span><em class="big">' + big + '</em> ' + key + ' · Lv ' + anglerLevel(st).lvl + '</span></div>' +
       (p.id === DB.uid ? '' : '<div class="acts2 col">' + friendBtn(p.id) + '</div>') + '</div>';
   }).join('') : '<div class="card muted">No players found.</div>';
 }
@@ -920,7 +924,7 @@ function profileHTML(p, isMe, uid) {
   const tiles = [[(stt.species || 0) + '/' + TOTAL, 'Species'], [cmp(stt.caught || 0), 'Caught'], [(p.ach || []).length + '/' + ACHS.length, 'Trophies'], [stt.stars ? '★ ' + stt.stars : cmp(stt.earned || 0), stt.stars ? 'Prestige' : 'Coins earned']];
   let h = '<div class="phero2"><div class="pcover" style="--ca:' + bgc.a + ';--cb:' + bgc.b + '"><i class="cb1"></i><i class="cb2"></i><i class="cb3"></i></div>' +
     '<div class="pbody"><div class="pavrow"><div class="pavwrap"><div class="avc xxl' + frCls(p.av) + '">' + avatarSVG(p.av) + '</div>' + (uid ? ondot(uid) : '') + '</div><span class="lvlchip">Lv ' + L.lvl + '</span></div>' +
-    '<h2 class="pname">' + esc(p.name) + '</h2><div class="ptags">' + (p.title ? '<span class="pill ttl">' + esc(p.title) + '</span>' : '') + (stt.stars ? '<span class="pill star">★ ' + stt.stars + '</span>' : '') + (uid && NET.admins[uid] ? '<span class="pill adm">Admin</span>' : '') + '</div>' +
+    '<h2 class="pname">' + esc(p.name) + '</h2><div class="ptags">' + (stt.rs === seasonNo() ? '<span class="pill rkp">' + rankSVG(rankOf(stt.rp).ti, 16) + esc(rankOf(stt.rp).label) + '</span>' : '') + (p.title ? '<span class="pill ttl">' + esc(p.title) + '</span>' : '') + (stt.stars ? '<span class="pill star">★ ' + stt.stars + '</span>' : '') + (uid && NET.admins[uid] ? '<span class="pill adm">Admin</span>' : '') + '</div>' +
     (p.bio ? '<p class="bio">' + esc(p.bio) + '</p>' : (isMe ? '<p class="muted">Add a bio with Edit profile.</p>' : '')) +
     '<div class="lvlrow"><div class="cap lvlbar" role="img" aria-label="Level progress"><i style="width:' + L.pct + '%"></i></div><span class="xp">' + L.xp.toLocaleString() + ' / ' + L.hi.toLocaleString() + ' pts</span></div>' +
     '<div class="ptiles">' + tiles.map(t => '<div><b>' + t[0] + '</b><span>' + t[1] + '</span></div>').join('') + '</div>' +
@@ -981,7 +985,7 @@ function editProfile() {
   openModal('Edit profile',
     '<div class="avline"><div data-avprev class="avprev"></div><div class="grow"><label for="ename">Player name</label><input type="text" id="ename" maxlength="16" value="' + esc(S.pub.name) + '"></div></div>' +
     '<div><label for="ebio">Bio</label><textarea id="ebio" maxlength="160" rows="3" placeholder="Tell people about your fishing style">' + esc(S.pub.bio) + '</textarea></div>' +
-    '<div><label for="etitle">Title</label><select id="etitle"><option value="">No title</option>' + ACHS.filter(a => a.t && S.ach[a.id]).map(a => '<option value="' + a.id + '"' + (S.pub.title === a.id ? ' selected' : '') + '>' + esc(a.t) + '</option>').join('') + '</select></div>' +
+    '<div><label for="etitle">Title</label><select id="etitle"><option value="">No title</option>' + ownedTitles().map(a => '<option value="' + a.id + '"' + (S.pub.title === a.id ? ' selected' : '') + '>' + esc(a.t) + '</option>').join('') + '</select></div>' +
     '<div><label>Profile picture</label><div data-avpick></div></div><div class="err" id="eerr"></div>' +
     '<button class="btn primary big" type="button" data-act="save-profile">Save profile</button>');
   AV = { av: Object.assign({}, S.pub.av), root: $('#modal') }; renderPicker();
@@ -1116,7 +1120,7 @@ function askConfirm(title, text, yes, cb, kind) {
   document.body.appendChild(d); d.querySelector('[data-cfm=no]').focus();
 }
 function openModal(title, html) { $('#modalTitle').textContent = title; $('#modalBody').innerHTML = html; $('#modal').hidden = false; $('#modal .in').scrollTop = 0; }
-function closeModal() { $('#modal .in').classList.remove('tall'); ADM = false; AQM = false; DLY = false; LGOPEN = false; if (CTU) { CTU(); CTU = null; } CT = null; RP = null; TR = null; $('#modal').hidden = true; $('#modalBody').innerHTML = ''; CM = null; AUC = null; SH = null; AC = null; if (AV && AV.root === $('#modal')) AV = null; }
+function closeModal() { $('#modal .in').classList.remove('tall'); SEAS = false; if (SEU) { SEU(); SEU = null; } ADM = false; AQM = false; DLY = false; LGOPEN = false; if (CTU) { CTU(); CTU = null; } CT = null; RP = null; TR = null; $('#modal').hidden = true; $('#modalBody').innerHTML = ''; CM = null; AUC = null; SH = null; AC = null; if (AV && AV.root === $('#modal')) AV = null; }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 
 /* ---------- sailing transition ---------- */
@@ -1411,6 +1415,7 @@ function landed() {
   S.st.caught++; castBait = null;
   { const sk = curLoc().id === 'deep' ? { ph: 'night', wx: 'clear' } : skyNow(); if (sk.ph === 'night') S.st.night++; if (sk.wx === 'rain') S.st.rain++; if (d.ev) { S.st.event++; badges.push('Festival!'); } }
   if (S.q) { if (!S.q.locs.includes(S.loc)) S.q.locs.push(S.loc); qEv('catch', 1); if (d.r >= 2) qEv('rare', 1); qEv('big', size); qEv('loc', 0); }
+  addRP(1 + (badges.includes('New species') ? 20 : 0) + (badges.includes('New record') ? 10 : 0) + ({ 2: 5, 3: 15, 4: 40, 5: 300 }[d.r] || 0));
   contestEntry(d, size); crewBump();
   { const bp = bobberPos(); splash(bp[0], bp[1] + 14, 14); }
   FX.play('splash'); FX.play(d.r >= 3 ? 'rare' : 'catch'); FX.buzz(d.r >= 3 ? [40, 40, 90] : 30);
@@ -1753,7 +1758,7 @@ function qEv(ev, v) {
     if (q.done) return; const def = QUESTS.filter(d => d.id === q.id)[0]; if (!def || def.ev !== ev) return;
     if (ev === 'big') { if (v >= q.n) q.have = 1; else return; } else if (ev === 'loc') q.have = S.q.locs.length; else q.have += v;
     changed = true;
-    if (q.have >= q.need) { q.have = q.need; q.done = 1; S.st.quests++; notify('info', 'Quest done: ' + questText(q) + '. Claim it under Daily.', { sound: 'ach' }); }
+    if (q.have >= q.need) { q.have = q.need; q.done = 1; S.st.quests++; addRP(15); notify('info', 'Quest done: ' + questText(q) + '. Claim it under Daily.', { sound: 'ach' }); }
   });
   if (changed) { renderToday(); if (DLY) renderDaily(); }
 }
@@ -1761,6 +1766,7 @@ function renderToday() {
   const el = $('#todayRow'); if (!el || !S || !S.q) return;
   const n = S.q.list.filter(q => q.done && !q.claimed).length + (S.streak.claimed !== dayKey() ? 1 : 0);
   el.innerHTML = '<button type="button" class="chip" data-act="daily">Daily' + (n ? '<span class="dot2">' + n + '</span>' : '') + '</button>' +
+    '<button type="button" class="chip rkchip" data-act="season">' + rankSVG(rankOf(S.rk.rp).ti, 18) + 'Season</button>' +
     '<button type="button" class="chip" data-act="contest">Contest</button>' +
     '<button type="button" class="chip' + (eventNow() ? ' hot' : '') + '" data-act="event">Festival' + (eventNow() ? ' ON' : '') + '</button>' +
     '<button type="button" class="chip" data-act="log">Fish log</button>' +
@@ -1806,7 +1812,7 @@ function openEvent() {
     '<p class="hint">About 7 in 100 casts bring a festival fish while it is on, and the Dragonet is very rare.</p>');
 }
 Object.assign(ACT, {
-  'daily': () => openDaily(), 'log': () => openLog(), 'event': () => openEvent(),
+  'daily': () => openDaily(), 'season': () => openSeason(), 'log': () => openLog(), 'event': () => openEvent(),
   'log-open': a => renderLog(a.dataset.id), 'log-back': () => renderLog(),
   'streak-claim': () => { const st = S.streak, today = dayKey(); if (st.claimed === today) return; const c = STREAK_COINS[(st.n - 1) % 7]; st.claimed = today; S.coins += c; FX.play('coin'); persist(); renderHead(); renderDaily(); renderToday(); toast('+' + c + ' coins. Come back tomorrow!'); },
   'quest-claim': a => { const q = S.q.list[+a.dataset.id]; if (!q || !q.done || q.claimed) return; q.claimed = 1; S.coins += q.r; FX.play('coin'); persist(); renderHead(); renderDaily(); renderToday(); toast('+' + q.r + ' coins'); }
@@ -1826,6 +1832,7 @@ function contestEntry(d, size) {
   const key = contestKey(day); S.tourBest = S.tourBest || {};
   if ((S.tourBest[key] || 0) >= size) return;
   Object.keys(S.tourBest).forEach(k => { if (k < utcDay(new Date(Date.now() - 3 * 86400000))) delete S.tourBest[k]; });
+  if (!S.tourBest[key]) addRP(10);
   S.tourBest[key] = size;
   if (!muted2()) DB.submitTourney(key, { name: S.pub.name, fid: d.id, size }).catch(() => {});
 }
@@ -2388,6 +2395,95 @@ Object.assign(ACT, {
     if (p) { history.replaceState(null, '', location.pathname + location.hash); setTimeout(() => { if (p === '1') { notify('info', 'Payment received. Your diamonds will appear in a few seconds.', { sound: 'coin' }); } else toast('Payment cancelled.'); }, 1500); }
   } catch (e) {}
 })();
+
+/* ================= Angler Rank + seasons ================= */
+let SEAS = false, SEU = null, SEL = [], rkTimer = 0;
+const rpOf = st => st && st.rs === seasonNo() ? (st.rp || 0) : 0;
+const rkMini = st => st && st.rs === seasonNo() ? '<span class="rkmini" title="' + esc(rankOf(st.rp).label) + '">' + rankSVG(rankOf(st.rp).ti, 16) + '</span>' : '';
+function ownedTitles() {
+  const L = ACHS.filter(a => a.t && S.ach[a.id]).map(a => ({ id: a.id, t: a.t })), seen = {};
+  (S.rk.hist || []).forEach(h => { if (h.ti >= 1) seen[h.ti] = 1; });
+  Object.keys(seen).forEach(ti => L.push({ id: 'sr' + ti, t: RANKS[ti].n + ' Angler' }));
+  if ((S.rk.hist || []).some(h => h.champ)) L.push({ id: 'srC', t: 'Season Champion' });
+  return L;
+}
+function titleText(id) {
+  if (!id) return '';
+  if (id === 'srC') return (S.rk.hist || []).some(h => h.champ) ? 'Season Champion' : '';
+  if (/^sr\d$/.test(id)) return (S.rk.hist || []).some(h => h.ti === +id.slice(2)) ? RANKS[+id.slice(2)].n + ' Angler' : '';
+  return ACH[id] && S.ach[id] ? ACH[id].t || '' : '';
+}
+function addRP(n) {
+  if (!S || !n) return; checkSeason();
+  const before = rankOf(S.rk.rp).step; S.rk.rp += n;
+  const a = rankOf(S.rk.rp); if (a.ti > S.rk.peak) S.rk.peak = a.ti;
+  if (a.step > before) { notify('ach', 'Rank up: ' + a.label + '!', { sound: 'ach' }); FX.buzz([40, 30, 40]); }
+  if ($('#todayRow')) renderToday();
+  if (SEAS) renderSeason();
+  clearTimeout(rkTimer); rkTimer = setTimeout(rkSubmit, 4000);
+}
+function rkSubmit() { if (ONLINE && S && !muted2() && S.rk.rp > 0) DB.submitSeason(S.rk.s, { name: S.pub.name, rp: S.rk.rp, ti: rankOf(S.rk.rp).ti }).catch(() => {}); }
+function checkSeason() {
+  if (!S || !S.rk) return;
+  const cur = seasonNo();
+  if (S.rk.s < cur) {
+    const old = S.rk, ti = Math.max(old.peak, rankOf(old.rp).ti), coins = old.rp > 0 ? RANKS[ti].coins : 0;
+    const start = RANKS[Math.max(0, ti - 2)].min;
+    S.coins += coins;
+    old.hist = (old.hist || []).concat([{ s: old.s, rp: old.rp, ti, coins, champ: 0 }]).slice(-12);
+    S.rk = { s: cur, rp: start, peak: rankOf(start).ti, hist: old.hist, chk: old.rp >= 100 ? old.s : 0, end: { s: old.s, rp: old.rp, ti, coins, start } };
+    persist(); if ($('#todayRow')) { renderToday(); renderHead(); }
+    champCheck(); rkSubmit();
+  }
+  if (S.rk.end && $('#modal').hidden && !$('#game').hidden) showSeasonEnd();
+}
+function showSeasonEnd() {
+  const e = S.rk.end; if (!e) return; S.rk.end = null; persist();
+  const r = RANKS[e.ti], ns = rankOf(e.start);
+  openModal('Season ' + e.s + ' ended', '<div class="seaend"><div class="seabig">' + rankSVG(e.ti, 96) + '</div><h3>' + r.n + '</h3><p class="muted">You finished with <b>' + e.rp.toLocaleString() + ' RP</b>.</p>' +
+    (e.coins ? '<p class="seareward">Reward: ' + coinsHTML(e.coins) + '</p>' : '<p class="muted">No reward this time. Catch something to start earning.</p>') +
+    (e.ti >= 1 ? '<p class="muted">You unlocked the title <b>' + r.n + ' Angler</b>. Pick it under Edit profile.</p>' : '') +
+    '<p class="muted">Season ' + (e.s + 1) + ' has begun. You start at <b>' + ns.label + '</b>.</p>' +
+    (ONLINE && e.rp >= 100 ? '<p class="muted">The top 3 of the season leaderboard get a Champion bonus, paid when the final standings load.</p>' : '') + '</div>');
+}
+async function champCheck() {
+  if (!ONLINE || !S || !S.rk.chk) return;
+  const n = S.rk.chk;
+  try {
+    const top = await DB.getSeasonTop(n, 3), pos = top.findIndex(e => e.uid === DB.uid);
+    if (S.rk.chk !== n) return;
+    S.rk.chk = 0;
+    if (pos >= 0 && top[pos].rp >= 100) {
+      const c = CHAMP_COINS[pos], h = (S.rk.hist || []).filter(x => x.s === n)[0];
+      if (h) { h.champ = pos + 1; h.coins += c; }
+      S.coins += c; notify('ach', 'Season ' + n + ' #' + (pos + 1) + '! Champion bonus: ' + c.toLocaleString() + ' coins.', { sound: 'ach' });
+    }
+    persist(); renderHead();
+  } catch (e) { /* keep the pending flag and try again next time */ }
+}
+function openSeason() {
+  SEAS = true; SEL = [];
+  openModal('Angler Rank', '<div id="seaBody" class="stack"></div>');
+  if (ONLINE) SEU = DB.subSeasonTop(S.rk.s, l => { SEL = l; if (SEAS) renderSeason(); });
+  renderSeason();
+}
+function renderSeason() {
+  const body = $('#seaBody'); if (!body) return; checkSeason();
+  const rp = S.rk.rp, k = rankOf(rp), r = RANKS[k.ti], left = seasonEnd(S.rk.s) - Date.now();
+  let h = '<section class="panel seahero" style="--rk:' + r.col + '"><div class="seabig">' + rankSVG(k.ti, 88) + '</div><div class="seainfo"><h3>' + esc(k.label) + '</h3><div class="muted">Season ' + S.rk.s + ' · ' + timeLeft(left) + ' left</div>' +
+    '<div class="cap lvlbar" role="img" aria-label="Progress to next division"><i style="width:' + k.pct + '%"></i></div>' +
+    '<div class="muted">' + rp.toLocaleString() + ' RP' + (k.hi ? ' · ' + k.left.toLocaleString() + ' to ' + esc(k.nextLabel) : ' · top rank') + '</div></div></section>';
+  h += '<section class="panel"><div class="ph2"><h3>Top anglers</h3><span class="muted">Season ' + S.rk.s + '</span></div>' + (!ONLINE ? offlineCard('The leaderboard') : SEL.length ? '<div class="stack">' + SEL.map((e, i) => {
+    const t = rankOf(e.rp), medal = ['🥇', '🥈', '🥉'];
+    return '<div class="prow2' + (e.uid === DB.uid ? ' meh' : '') + '"><div class="rank">' + (i < 3 ? medal[i] : i + 1) + '</div>' + ava(avOf(e.uid), 'sm') + '<div class="info"><b>' + whoBtn(e.uid) + '</b><span>' + esc(t.label) + '</span></div><div class="rkscore">' + rankSVG(t.ti, 22) + '<b>' + (e.rp | 0).toLocaleString() + '</b></div></div>';
+  }).join('') + '</div>' : '<p class="muted">No one is on the board yet. Catch a fish to be first.</p>') + '</section>';
+  h += '<section class="panel"><div class="ph2"><h3>How to earn RP</h3></div><div class="rptab">' + RP_RULES.map(x => '<div><span>' + x[0] + '</span><b>' + x[1] + '</b></div>').join('') + '</div></section>';
+  h += '<section class="panel"><div class="ph2"><h3>Season rewards</h3><span class="muted">By highest rank</span></div><div class="rptab">' + RANKS.map((x, i) => '<div class="' + (i === Math.max(S.rk.peak, k.ti) ? 'now' : '') + '"><span class="rkl">' + rankSVG(i, 22) + x.n + ' <em>' + x.min.toLocaleString() + '+</em></span><b>' + coinsHTML(x.coins) + '</b></div>').join('') + '</div>' +
+    '<p class="muted" style="margin-top:8px">Top 3 on the leaderboard also win ' + CHAMP_COINS.map(c => c.toLocaleString()).join(' / ') + ' coins and the Season Champion title. Each season lasts 4 weeks. The next one starts you 2 ranks below your best, so you never start from zero.</p></section>';
+  const hist = (S.rk.hist || []).slice().reverse();
+  if (hist.length) h += '<section class="panel"><div class="ph2"><h3>Your seasons</h3></div><div class="seahist">' + hist.map(x => '<div class="shist" title="Season ' + x.s + ': ' + x.rp.toLocaleString() + ' RP">' + rankSVG(x.ti, 40) + '<b>S' + x.s + '</b>' + (x.champ ? '<em>#' + x.champ + '</em>' : '') + '</div>').join('') + '</div></section>';
+  body.innerHTML = h;
+}
 
 function frame(now) {
   const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
