@@ -770,3 +770,27 @@ input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text}
 .pill.r5{background:linear-gradient(90deg,#ffffff,#ffd0e6,#ffffff);color:#a0234a;box-shadow:inset 0 0 0 1.5px #ff9ac0}
 .spec.r5.got{box-shadow:inset 0 0 0 2px #ff9ac0,0 0 12px rgba(255,160,200,.6);animation:shimmer 3s ease-in-out infinite}
 .shared.r5{box-shadow:inset 0 0 0 2px #ff9ac0}
+
+/* ---- angler rank + seasons ---- */
+.rkb{display:block;flex:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}
+.chip.rkchip{display:inline-flex;align-items:center;gap:5px}
+.chip.rkchip .rkb{filter:none}
+.rkmini{display:inline-flex;vertical-align:-3px;margin-right:4px}
+.pill.rkp{display:inline-flex;align-items:center;gap:4px;background:#fff;color:#33425a;border:1px solid rgba(0,0,0,.12)}
+.seahero{display:flex;align-items:center;gap:14px;background:linear-gradient(135deg,color-mix(in srgb,var(--rk) 30%,#fff),#fff 70%)}
+.seahero .seainfo{flex:1;min-width:0}
+.seahero h3{font-family:var(--f-display);font-size:26px;margin:0 0 2px}
+.seahero .lvlbar{margin:8px 0 4px}
+.seaend{text-align:center;display:grid;gap:8px;justify-items:center}
+.seaend h3{font-family:var(--f-display);font-size:30px;margin:0}
+.seareward{font-size:18px;font-weight:700}
+.rkscore{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.rptab{display:grid;gap:2px}
+.rptab>div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 8px;border-radius:10px}
+.rptab>div:nth-child(odd){background:rgba(0,0,0,.04)}
+.rptab>div.now{outline:2px solid #ffb81f;background:#fff6dc}
+.rptab .rkl{display:flex;align-items:center;gap:8px}
+.rptab em{font-style:normal;opacity:.6;font-size:12px}
+.seahist{display:flex;flex-wrap:wrap;gap:10px}
+.shist{display:grid;justify-items:center;font-size:12px;position:relative}
+.shist em{position:absolute;top:-4px;right:-8px;font-style:normal;background:#ffb81f;color:#4a3000;border-radius:99px;padding:0 5px;font-weight:700}
