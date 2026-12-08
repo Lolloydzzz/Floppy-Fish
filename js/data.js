@@ -681,3 +681,35 @@ function stkSVG(id, size) {
     '<g opacity=".25" transform="translate(1.5 2.5)">' + outline.replace(/#fff/g, '#000') + '</g>' +
     '<g stroke-linejoin="round" stroke-linecap="round">' + outline.replace(/#fff/g, bord) + '</g>' + a + fx + '</svg>';
 }
+
+/* ================= Angler Rank + seasons ================= */
+const RANKS = [
+  { n: 'Bronze', min: 0, col: '#c98a4b', dk: '#7a4a1c', coins: 200 },
+  { n: 'Silver', min: 300, col: '#cfd8e0', dk: '#6b7a88', coins: 500 },
+  { n: 'Gold', min: 1000, col: '#ffd24a', dk: '#a86f00', coins: 1500 },
+  { n: 'Platinum', min: 2500, col: '#6fe3d8', dk: '#1d7f78', coins: 3500 },
+  { n: 'Diamond', min: 5000, col: '#6db6ff', dk: '#1f58b0', coins: 7000 },
+  { n: 'Master', min: 9000, col: '#c77dff', dk: '#6a22a8', coins: 12000 },
+  { n: 'Legend', min: 15000, col: '#ff6b8b', dk: '#a8123a', coins: 20000 }
+];
+const ROMAN = ['III', 'II', 'I'];
+const SEASON_MS = 28 * 86400000, SEASON_EPOCH = Date.UTC(2026, 10, 29, 16, 0, 0);   // Mon 30 Nov 2026 00:00 +08:00 = Season 1
+const CHAMP_COINS = [25000, 15000, 8000];
+const RP_RULES = [['Every catch', '+1'], ['New species', '+20'], ['Rare / Legendary / Mythical', '+5 / +15 / +40'], ['Albino', '+300'], ['New personal best', '+10'], ['Finished quest', '+15'], ['Daily contest entry', '+10'], ['Achievement', '+25']];
+const seasonNo = t => Math.max(1, Math.floor(((t || Date.now()) - SEASON_EPOCH) / SEASON_MS) + 1);
+const seasonEnd = n => SEASON_EPOCH + n * SEASON_MS;
+function rankOf(rp) {
+  rp = Math.max(0, rp | 0); let ti = 0;
+  RANKS.forEach((r, i) => { if (rp >= r.min) ti = i; });
+  const r = RANKS[ti], nx = RANKS[ti + 1];
+  if (!nx) return { ti, dv: 0, name: r.n, label: r.n, step: ti * 3, lo: r.min, hi: null, pct: 100, nextLabel: '', left: 0 };
+  const third = (nx.min - r.min) / 3, di = Math.min(2, Math.floor((rp - r.min) / third)), lo = r.min + Math.round(di * third), hi = di === 2 ? nx.min : r.min + Math.round((di + 1) * third);
+  return { ti, dv: di, name: r.n, label: r.n + ' ' + ROMAN[di], step: ti * 3 + di, lo, hi, pct: Math.round((rp - lo) / (hi - lo) * 100), nextLabel: di === 2 ? (nx.n + (ti + 1 === RANKS.length - 1 ? '' : ' III')) : r.n + ' ' + ROMAN[di + 1], left: hi - rp };
+}
+function rankSVG(ti, sz) {
+  const r = RANKS[Math.max(0, Math.min(RANKS.length - 1, ti))], id = 'rk' + ti + (sz || 40);
+  const star = (cx, cy, R, n) => { let p = []; for (let i = 0; i < n * 2; i++) { const a = -Math.PI / 2 + i * Math.PI / n, rr = i % 2 ? R * .45 : R; p.push((cx + Math.cos(a) * rr).toFixed(1) + ',' + (cy + Math.sin(a) * rr).toFixed(1)); } return p.join(' '); };
+  const mid = ti >= 6 ? '<path d="M20 28l3-9 5 5 4-7 4 7 5-5 3 9z" fill="#fff"/>' : ti === 5 ? '<polygon points="' + star(32, 30, 11, 5) + '" fill="#fff"/>' : ti === 4 ? '<path d="M32 19l10 9-10 15-10-15z" fill="#fff"/>' : '<polygon points="' + star(32, 30, 10, ti + 3) + '" fill="#fff"/>';
+  return '<svg class="rkb" width="' + (sz || 40) + '" height="' + (sz || 40) + '" viewBox="0 0 64 64" role="img" aria-label="' + r.n + '"><defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + r.col + '"/><stop offset="1" stop-color="' + r.dk + '"/></linearGradient></defs>' +
+    '<path d="M32 3l23 8v19c0 14-9 25-23 31C18 55 9 44 9 30V11z" fill="url(#' + id + ')" stroke="' + r.dk + '" stroke-width="2.5" stroke-linejoin="round"/><path d="M32 9l17 6v15c0 10-6 19-17 24C21 49 15 40 15 30V15z" fill="#000" opacity=".16"/>' + mid + '</svg>';
+}
