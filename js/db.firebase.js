@@ -235,16 +235,40 @@ DB.gift  = (uid, amt) => DB.sendMail(uid, { type: 'coins', amt, why: 'gift' });
 DB.deleteAccount = async function () {
   const u = DB.auth.currentUser, uid = DB.uid;
   if (!u) throw new Error('not signed in');
-  if (!u.isAnonymous && Date.now() - new Date(u.metadata.lastSignInTime).getTime() > 4 * 60000) throw Object.assign(new Error('recent'), { code: 'auth/requires-recent-login' });
-  const killAll = async col => { const q = await DB.fs.collection(col).where('uid', '==', uid).get(); await Promise.all(q.docs.map(d => d.ref.delete().catch(() => {}))); };
-  await Promise.all(['posts', 'comments', 'chat', 'reacts'].map(c => killAll(c).catch(() => {})));
+  if (!u.isAnonymous && Date.now() - new Date(u.metadata.lastSignInTime).getTime() > 4 * 60000) {
+    throw Object.assign(new Error('recent'), { code: 'auth/requires-recent-login' });
+  }
+  const killAll = async col => {
+    const q = await DB.fs.collection(col).where('uid', '==', uid).get();
+    await Promise.all(q.docs.map(d => d.ref.delete().catch(() => {})));
+  };
+  await Promise.all(['posts', 'comments', 'chat', 'reacts', 'wants'].map(c => killAll(c).catch(() => {})));
+
   const mail = await DB.fs.collection('mail/' + uid + '/items').get().catch(() => null);
   if (mail) await Promise.all(mail.docs.map(d => d.ref.delete().catch(() => {})));
-  for (const col of ['friends/' + uid + '/with', 'friends/' + uid + '/sent', 'reqs/' + uid + '/from']) {
-    const q = await DB.fs.collection(col).get().catch(() => null);
-    if (q) await Promise.all(q.docs.map(d => d.ref.delete().catch(() => {})));
+
+  const friends = await DB.fs.collection('friends/' + uid + '/with').get().catch(() => null);
+  if (friends) {
+    await Promise.all(friends.docs.flatMap(d => [
+      DB.fs.doc('friends/' + d.id + '/with/' + uid).delete().catch(() => {}),
+      d.ref.delete().catch(() => {})
+    ]));
   }
-  { const w = await DB.fs.collection('wants').where('uid', '==', uid).get().catch(() => null); if (w) await Promise.all(w.docs.map(d => d.ref.delete().catch(() => {}))); }
+  const sent = await DB.fs.collection('friends/' + uid + '/sent').get().catch(() => null);
+  if (sent) {
+    await Promise.all(sent.docs.flatMap(d => [
+      DB.fs.doc('reqs/' + d.id + '/from/' + uid).delete().catch(() => {}),
+      d.ref.delete().catch(() => {})
+    ]));
+  }
+  const reqs = await DB.fs.collection('reqs/' + uid + '/from').get().catch(() => null);
+  if (reqs) {
+    await Promise.all(reqs.docs.flatMap(d => [
+      DB.fs.doc('friends/' + d.id + '/sent/' + uid).delete().catch(() => {}),
+      d.ref.delete().catch(() => {})
+    ]));
+  }
+
   await DB.fs.doc('players/' + uid).delete().catch(() => {});
   await DB.fs.doc('presence/' + uid).delete().catch(() => {});
   await DB.fs.doc('saves/' + uid).delete();
@@ -416,10 +440,16 @@ DB.cancelListing = async function (id) {
    A player may only lower their own balance when they spend diamonds. See functions/ and the rules. */
 DB.payments = (typeof FUNCTIONS_URL !== 'undefined' && !!FUNCTIONS_URL);
 DB.subWallet = cb => DB.fs.doc('wallets/' + DB.uid).onSnapshot(d => cb(d.exists ? (d.data().dia || 0) : 0), () => cb(0));
-DB.spendDia = n => DB.fs.runTransaction(async t => {
-  const ref = DB.fs.doc('wallets/' + DB.uid), d = await t.get(ref), cur = d.exists ? (d.data().dia || 0) : 0;
-  if (cur < n) throw new Error('short'); t.set(ref, { dia: cur - n });
-});
+DB.spendDia = n => {
+  if (!(n > 0)) return Promise.resolve();
+  return DB.fs.runTransaction(async t => {
+    const ref = DB.fs.doc('wallets/' + DB.uid);
+    const d = await t.get(ref);
+    const cur = d.exists ? (d.data().dia || 0) : 0;
+    if (cur < n) throw new Error('short');
+    t.update(ref, { dia: cur - n });
+  });
+};
 DB.createCheckout = async pkg => {
   if (!DB.payments) throw new Error('off');
   const tok = await DB.user.getIdToken(), r = await fetch(FUNCTIONS_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ pkg }) });
